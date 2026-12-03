@@ -176,9 +176,11 @@ We don't use rules that:
 - drastically slow down checks. We don't use hook rules for example. Even on oxlint
 - are just stylistic nits. And we take an honest look at ourselves to determine what's actually semantically important vs what's just engineering theater
 
-Concretely, for TS config (use TypeScript 7's native `tsc`. Faster):
+Concretely, for TS config (type check with `bun check`, Bun's built-in checker):
 
-TypeScript 7.0 does not expose a stable programmatic API yet, and ships no `tsserver`. If a tool you use still needs either one, install TypeScript 7's CLI as the `@typescript/native` alias and keep TypeScript 6 under the `typescript` package name for that tool. Otherwise just install TypeScript 7 as `typescript` (Knip 6 and oxlint no longer need the old API). Either way, verify that `bun tsc --version` reports TypeScript 7.
+Since `bun check` and oxlint's type-aware mode (whose `oxlint-tsgolint` brings its own TypeScript) cover checking, a project usually doesn't need the `typescript` package at all. If a tool you use still needs TypeScript's programmatic API or `tsserver`, install TypeScript 6 under the `typescript` package name for that tool. TypeScript 7 ships neither.
+
+When `package.json` has a `check` script, a bare `bun check` runs that script instead. So inside the script itself, call `bun check --no-script`, or the script calls itself.
 
 ```jsonc
 "strict": true,
@@ -239,7 +241,7 @@ Recommended alias in package.json as e.g.:
 
 ```jsonc
 "scripts": {
-  "check": "tsc && oxlint --type-aware yourSourceFolder",
+  "check": "bun check --no-script && oxlint --type-aware yourSourceFolder",
 }
 ```
 
