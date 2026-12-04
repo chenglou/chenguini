@@ -1,12 +1,11 @@
 // thanks Alex Evans
-// oxlint-disable no-unnecessary-type-assertion -- tsgo and oxlint disagree on WebGL nullability
-// oxlint-disable strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
+// oxlint-disable typescript/strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
 
 const canvas = document.getElementById('canvas') as HTMLCanvasElement
 const gl = canvas.getContext('webgl2')!
 
 // White noise texture + R2 temporal sequence for good distribution
-const bluenoise = gl.createTexture()!
+const bluenoise = gl.createTexture()
 function hash(n: number) {
   n = n | 0
   n = Math.imul((n >>> 16) ^ n, 0x21f0aaad)
@@ -29,7 +28,7 @@ function hash(n: number) {
 })()
 
 const vertices = new Float32Array([-1,-1,1,-1,-1,1,-1,1,1,-1,1,1])
-const vertexBuffer = gl.createBuffer()!
+const vertexBuffer = gl.createBuffer()
 gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer)
 gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
 
@@ -74,7 +73,7 @@ function make_fullscreen_program(fragmentShaderSource: string) {
   if (!gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS)) {
     console.error('Fragment shader failed to compile: \n' + gl.getShaderInfoLog(fragmentShader))
   }
-  const shaderProgram = gl.createProgram()!
+  const shaderProgram = gl.createProgram()
   gl.attachShader(shaderProgram, vertexShader)
   gl.attachShader(shaderProgram, fragmentShader)
   gl.linkProgram(shaderProgram)
@@ -263,24 +262,24 @@ const prog = make_fullscreen_program(`
 const ext = gl.getExtension('EXT_color_buffer_half_float')
 if (!ext) console.error('EXT_color_buffer_half_float not available')
 
-const gifbo = gl.createFramebuffer()!
-const gitexture = gl.createTexture()!
+const gifbo = gl.createFramebuffer()
+const gitexture = gl.createTexture()
 gl.bindTexture(gl.TEXTURE_2D, gitexture)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-const gidenoisefbo = gl.createFramebuffer()!
-const gidenoisetexture = gl.createTexture()!
+const gidenoisefbo = gl.createFramebuffer()
+const gidenoisetexture = gl.createTexture()
 gl.bindTexture(gl.TEXTURE_2D, gidenoisetexture)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE)
 
-const difbo = gl.createFramebuffer()!
-const ditexture = gl.createTexture()!
+const difbo = gl.createFramebuffer()
+const ditexture = gl.createTexture()
 gl.bindTexture(gl.TEXTURE_2D, ditexture)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR)
 gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR)
@@ -329,10 +328,10 @@ sceneItems.forEach(function(item) {
   }
 })
 
-const minimapTexture = gl.createTexture()!
+const minimapTexture = gl.createTexture()
 const maxMinimapMip = 6
-const minimapBlurTexture = gl.createTexture()!
-const minimapBlurFbo = gl.createFramebuffer()!
+const minimapBlurTexture = gl.createTexture()
+const minimapBlurFbo = gl.createFramebuffer()
 let minimapBlurWidth = 0
 let minimapBlurHeight = 0
 const movingAccumulationAlpha = 0.1

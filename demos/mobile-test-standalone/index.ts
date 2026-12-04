@@ -426,7 +426,7 @@ function render(now: number) {
         if (h != null) newView = h
       }
     }
-  } else if (newView.type === 'lightbox') { // oxlint-disable-line no-unnecessary-condition
+  } else if (newView.type === 'lightbox') { // oxlint-disable-line typescript/no-unnecessary-condition
     if (processedInput.state === 'mouseClick') {
       if (processedInput.target === input) { /* noop */ }
       else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
@@ -590,7 +590,7 @@ function render(now: number) {
     cursor = hit == null ? 'zoom-out' : 'zoom-in'
     const scrollDelta = newAdjustedScrollTop - currentScrollTop
     for (let i = 0; i < data.length; i++) { for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta; data[i]!.headerY.pos += scrollDelta }
-  } else if (newView.type === 'collapsed') { // oxlint-disable-line no-unnecessary-condition
+  } else if (newView.type === 'collapsed') { // oxlint-disable-line typescript/no-unnecessary-condition
     const imageMaxSize = 44
     let left = composerGapX + chevronGapLeft
     const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
@@ -626,7 +626,6 @@ function render(now: number) {
   let stillAnimating = false
   springForEach(data, function(s: Spring) {
     if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s)
-    // oxlint-disable-line no-unnecessary-condition
     else { stillAnimating = true; for (let i = 0; i < steps; i++) springStep(s) }
   })
 
@@ -657,10 +656,8 @@ function render(now: number) {
       if (overlapInclusive(nd.x.pos, nd.y.pos - newAdjustedScrollTop, sx, nd.sizeY.pos, occX, occY, occSX, occSY)) {
         node.style.width = sx + 'px'; node.style.height = nd.sizeY.pos + 'px'
         node.style.transform = 'translate3d(' + nd.x.pos + 'px,' + nd.y.pos + 'px,0) rotate(' + nd.rotation.pos + 'deg)'
-        // oxlint-disable-line no-unnecessary-condition
         if (newView.type === 'regular') { node.style.zIndex = '' + (i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'none' }
-        // oxlint-disable-line no-unnecessary-condition
-        else if (newView.type === 'lightbox') { node.style.zIndex = '' + (newView.row === i ? data.length * 5 + (3 - newView.count + j) % 4 : i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'block'; if (!stillAnimating) { const src = jobImageUrl(d.job, j); if (img.src !== src) img.src = src } } // oxlint-disable-line no-unnecessary-condition
+        else if (newView.type === 'lightbox') { node.style.zIndex = '' + (newView.row === i ? data.length * 5 + (3 - newView.count + j) % 4 : i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'block'; if (!stillAnimating) { const src = jobImageUrl(d.job, j); if (img.src !== src) img.src = src } } // oxlint-disable-line typescript/no-unnecessary-condition
         else { node.style.zIndex = '' + (i * 5 + d.nodes.length - j); node.style.boxShadow = imageBoxShadowAsBorder + ',' + imageBoxShadowCollapsed }
         if (node.parentNode == null) container.appendChild(node)
       } else if (node.parentNode != null) container.removeChild(node)
@@ -677,10 +674,10 @@ function render(now: number) {
   if (inputToAddToPrevInputs != null) prevInputs.push(inputToAddToPrevInputs)
   if (prevInputs.length > 20) prevInputs.shift()
   touchDown = newTouchDown
-  animatedUntilTime = stillAnimating ? _newAnimatedUntilTime : null // oxlint-disable-line no-unnecessary-condition
+  animatedUntilTime = stillAnimating ? _newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
   anchorRow = newAnchorRow; containerSizeX = newContainerSizeX; prevScrollTop = newAdjustedScrollTop
   view = newView; prevInnerSizeY = innerSizeY; firstRender = false
-  return stillAnimating // oxlint-disable-line no-unnecessary-condition
+  return stillAnimating
 }
 
 scheduleRender()

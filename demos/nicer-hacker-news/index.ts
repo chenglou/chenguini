@@ -97,7 +97,7 @@ document.body.append(threadView.container, canvas)
 
 type CaretRange = {startContainer: Node; startOffset: number; endContainer: Node; endOffset: number}
 function makeCaretRangeFromPoint(): (x: number, y: number) => CaretRange | null {
-  if (document.caretRangeFromPoint) return document.caretRangeFromPoint.bind(document) // oxlint-disable-line no-unnecessary-condition, strict-boolean-expressions -- runtime check for Firefox where caretRangeFromPoint doesn't exist
+  if (document.caretRangeFromPoint) return document.caretRangeFromPoint.bind(document) // oxlint-disable-line typescript/no-unnecessary-condition, typescript/strict-boolean-expressions -- runtime check for Firefox where caretRangeFromPoint doesn't exist
   return function caretRangeFromPoint(x: number, y: number) { // firefox
     const pos = document.caretPositionFromPoint(x, y) // apparently non-nullable?
     if (pos == null) return null
@@ -744,7 +744,7 @@ function render() {
   if (threadView.search.value !== '') {
     canvasContext.fillStyle = 'rgba(0, 0, 0, 0.2)' // dim the whole scroller
     canvasContext.fillRect(containerLeft, scrollerTop, containerWidth, scrollerHeight)
-    const fuzzyQuery = [...threadView.search.value] // oxlint-disable-line no-misused-spread -- intentional char split for fuzzy search. Example query: he.
+    const fuzzyQuery = [...threadView.search.value] // oxlint-disable-line typescript/no-misused-spread -- intentional char split for fuzzy search. Example query: he.
       .map(char => regexChars.includes(char) ? '\\' + char : char) // h e \.
       .join('\\S*?') // h\S*?e\S*?\.\S*?
     const fuzzyQueryRegex = new RegExp(fuzzyQuery, 'gi') // case insensitive search too. Why not!

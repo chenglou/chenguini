@@ -315,7 +315,7 @@ type PromptDOMStructure = {
   bodyFragmentNodes: HTMLElement[]
 }
 const promptDOMStructureByNode = new WeakMap<HTMLElement, PromptDOMStructure>()
-// oxlint-disable-next-line no-unnecessary-condition
+// oxlint-disable-next-line typescript/no-unnecessary-condition
 if (debug) {
   document.documentElement.style.background = 'repeating-linear-gradient(#e66465 0px, #9198e5 300px)'
   document.documentElement.style.height = '100%'
@@ -422,7 +422,7 @@ function render(now: number) {
   // keydown
   const inputCode = st.events.keydown == null ? null : st.events.keydown.code
 
-  // oxlint-disable-next-line no-unnecessary-condition
+  // oxlint-disable-next-line typescript/no-unnecessary-condition
   if (debug) {
     if (inputCode === 'KeyA') st.debugTimestamp += 1000 / 60
     now = st.debugTimestamp
@@ -589,7 +589,7 @@ function render(now: number) {
 
   // === commit state
   st.events.keydown = st.events.click = st.events.mousemove = null
-  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line no-unnecessary-condition
+  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
   st.windowSizeX = newWindowSizeX
 
   // === DOM writes
@@ -627,7 +627,7 @@ function render(now: number) {
       node.style.filter = newFocused != null && (i === newFocused - 1 || i === newFocused || i === newFocused + 1)
         ? `brightness(${d.fxFactor.pos * 100}%) blur(${Math.max(0, 6 - d.fxFactor.pos * 6)}px)` // blur these 3 only
         : `brightness(${d.fxFactor.pos * 100}%)` // blur of unrelated pics is too fast during transition from/to 1D mode to be seen anyway
-      if (debug) node.style.outline = i === (newAnchorIndex ?? st.anchor?.index) ? '2px solid rgba(255, 255, 0, 0.8)' : 'none' // oxlint-disable-line no-unnecessary-condition
+      if (debug) node.style.outline = i === (newAnchorIndex ?? st.anchor?.index) ? '2px solid rgba(255, 255, 0, 0.8)' : 'none' // oxlint-disable-line typescript/no-unnecessary-condition
       const currentPromptX = rectXPos(d.promptBox)
       const currentPromptY = rectYPos(d.promptBox)
       const currentPromptSizeX = rectSizeXPos(d.promptBox)
@@ -654,7 +654,7 @@ function render(now: number) {
         node.style.zIndex = String(data.length + 1) // guaranteed above everything
         img.style.display = 'block' // not 'inline' (img's default), which adds whitespace below
         const src = `https://cdn.midjourney.com/${d.id}.webp`
-        if (!stillAnimating && img.src !== src) img.src = src // oxlint-disable-line no-unnecessary-condition -- load the full res image
+        if (!stillAnimating && img.src !== src) img.src = src // oxlint-disable-line typescript/no-unnecessary-condition -- load the full res image
       } else {
         node.style.zIndex = String(i + 1) // simple proper z-index management
         img.style.display = 'none' // hide full res image for perf (yes it makes a difference, even on M1, with Studio Display)

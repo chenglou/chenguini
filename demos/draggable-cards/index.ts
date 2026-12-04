@@ -271,12 +271,12 @@ function render(now: number) {
   if (st.pointerState === 'firstDown') st.pointerState = 'down'
   if (st.dragged != null && newDragged == null) st.lastDragged = st.dragged
   st.dragged = newDragged
-  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line no-unnecessary-condition
+  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
   if (st.pointerState === 'up') st.pointer = [{x: 0, y: 0, time: 0}]
   if (st.pointer.length > 20) st.pointer.shift() // keep last ~20
   st.events.mouseup = st.events.touchend = st.events.touchcancel = st.events.mousemove = st.events.touchmove = st.events.pointerdown = null
 
-  return stillAnimating // oxlint-disable-line no-unnecessary-condition
+  return stillAnimating
 }
 
 scheduleRender()

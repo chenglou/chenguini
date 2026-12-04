@@ -1,6 +1,5 @@
 // thanks Alex Evans
-// oxlint-disable no-unnecessary-type-assertion -- tsgo and oxlint disagree on WebGL nullability
-// oxlint-disable strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
+// oxlint-disable typescript/strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
 
 type Rect = {
   backgroundColor: string
@@ -48,7 +47,7 @@ function drawRoundedRect(context: CanvasRenderingContext2D, rect: Rect, scale: n
 function magicSetup(canvas: HTMLCanvasElement) {
   const gl = canvas.getContext('webgl2')!
   const vertices = new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1])
-  const vertexBuffer = gl.createBuffer()!
+  const vertexBuffer = gl.createBuffer()
   gl.bindBuffer(gl.ARRAY_BUFFER, vertexBuffer)
   gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW)
 
@@ -76,7 +75,7 @@ function magicSetup(canvas: HTMLCanvasElement) {
       console.error('Fragment shader failed to compile: \n' + gl.getShaderInfoLog(fragmentShader))
     }
 
-    const shaderProgram = gl.createProgram()!
+    const shaderProgram = gl.createProgram()
     gl.attachShader(shaderProgram, vertexShader)
     gl.attachShader(shaderProgram, fragmentShader)
     gl.linkProgram(shaderProgram)
@@ -163,9 +162,9 @@ function magicSetup(canvas: HTMLCanvasElement) {
   const minimap2d = minimap.getContext('2d')!
   const scale = 0.5
   const canvasres = 0.5
-  const minimapTexture = gl.createTexture()!
-  const minimapBlurTexture = gl.createTexture()!
-  const minimapBlurFbo = gl.createFramebuffer()!
+  const minimapTexture = gl.createTexture()
+  const minimapBlurTexture = gl.createTexture()
+  const minimapBlurFbo = gl.createFramebuffer()
   const maxMinimapMip = 6
   let minimapBlurWidth = 0
   let minimapBlurHeight = 0

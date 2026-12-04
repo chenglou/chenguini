@@ -235,7 +235,7 @@ function render(now: number) {
       if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s)
       else stillAnimating = true
     }
-    st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line no-unnecessary-condition
+    st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null
   }
 
   // === DOM writes (dynamic props only — static props set once in createDOMCache)
@@ -256,7 +256,7 @@ function render(now: number) {
   // === clear events
   st.events.mouseup = st.events.touchend = st.events.touchcancel = st.events.mousemove = st.events.touchmove = st.events.pointerdown = null
 
-  return st.mode === 'dragging' || stillAnimating // oxlint-disable-line no-unnecessary-condition
+  return st.mode === 'dragging' || stillAnimating
 }
 
 scheduleRender()
