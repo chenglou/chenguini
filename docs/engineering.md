@@ -241,7 +241,7 @@ Recommended alias in package.json as e.g.:
 
 ```jsonc
 "scripts": {
-  "check": "bun check --no-script && oxlint --type-aware yourSourceFolder",
+  "check": "bun check --no-script && oxlint --type-aware yourSourceFolder && knip",
 }
 ```
 
