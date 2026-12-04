@@ -15,12 +15,11 @@
   "scripts": {
     "start": "HOST=${HOST:-0.0.0.0}; PORT=3000; bun ./demos/*/index.html --host=$HOST:$PORT",
     "start:templates": "HOST=${HOST:-0.0.0.0}; PORT=3000; bun ./todos/demo_templates/*/index.html --host=$HOST:$PORT",
-    "check": "tsc && oxlint --type-aware demos --ignore-pattern '*.js'"
+    "check": "bun check --no-script && oxlint --type-aware demos --ignore-pattern '*.js'"
   },
   "devDependencies": {
     "@chenglou/pretext": "^1.0.0",
     "oxlint": "latest",
-    "oxlint-tsgolint": "latest",
-    "typescript": "7.0.2"
+    "oxlint-tsgolint": "latest"
   }
 }
