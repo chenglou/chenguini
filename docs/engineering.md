@@ -1,6 +1,6 @@
 # Engineering
 
-Most of the guideline below are just concrete manifestation of feeling the ebb and flow of a low-energy state (which is why this is an engineering guide, as opposed to leaving room for exploratory entropy, though exploration benefits from proper state space control for more efficient search too). Generally speaking, think in terms of state space size vs state space "evenness", the sweet spot of most type systems for entropy control, etc.
+Most of the guidelines below are just concrete manifestations of feeling the ebb and flow of a low-energy state (which is why this is an engineering guide, as opposed to leaving room for exploratory entropy, though exploration benefits from proper state space control for more efficient search too). Generally speaking, think in terms of state space size vs state space "evenness", the sweet spot of most type systems for entropy control, etc.
 
 ## Data Modeling
 
@@ -22,10 +22,10 @@ Bad data shape guarantee: `type SortedRows = Row[]` if any caller can still push
 
 Bad producer guarantee: forcing every downstream renderer to accept `StackedRowsFromThisOneLayoutHelper` because one helper builds spaced rows. If the type name starts sounding like a whole algorithm, the data model is probably doing too much.
 
-DO NOT prematurily optimize data for performance at the cost of simplicity:
+DO NOT prematurely optimize data for performance at the cost of simplicity:
 - Avoid caching
-- Highly value single source of truth. Don't denormalize & add auxiliary fields on data that we could have just computed on the fly. Computations over data you already hold are quasi-free compared to memory
-- Keep fewer data structures, flatter data, and collapse data with the same lifetimes together. E.g. store those same-lifetime values into object fields so that they're created & deleted together when we manipulate the obj. This is also why we avoid denormalized data, because having stuff in 2+ places falsely convey extra degrees of freedom. Think as if you need to manually allocate them; your app/component doesn't that _that_ many different lifetimes!
+- Highly value single source of truth. Avoid denormalizing & add auxiliary fields on data that we could have just computed on the fly. Computations over data you already hold are quasi-free compared to memory
+- Keep fewer data structures, flatter data, and collapse data with the same lifetimes together. E.g. store those same-lifetime values into object fields so that they're created & deleted together when we manipulate the obj. This is also why we avoid denormalized data, because having stuff in 2+ places falsely convey extra degrees of freedom. Think as if you need to manually allocate them; your app/component doesn't have _that_ many different lifetimes!
 - Ideally, derived data should be computed and then gone, in the same scope as the inputs that produced them. Fewer lifetimes mismatches, less staleness
 - Imagine: If multiple callsites need the same derived data in the same scope, we'd obviously compute it once and then use it many times below. But somehow, it feels ickier to store that derived data alongside the same object that holds the inputs that produced it. This is because a local derived value is just a computation result, but a derived field stored on the object becomes state. Its lifetime now follows the object rather than the evaluation that justified it, so you have created a second representation of the same fact, plus an invalidation problem
 - Immutability is a good default, but for large collections it thrashes perf and breeds worse architectural patches to compensate — so keep the collection mutable; lesser of two evils
@@ -42,7 +42,7 @@ Data structures tier:
 - Map/set
 (Tagged union is a bit of a special data structure that doesn't belong in this ranking. But obviously, use it)
 
-When using homogenous collections (array, map, set), avoid special-casing specific items. Items can be tagged unions if needed. Truly heterogenous operations belong in object and tuple.
+When using homogeneous collections (array, map, set), avoid special-casing specific items. Items can be tagged unions if needed. Truly heterogeneous operations belong in object and tuple.
 
 Orient your data structure to match your access pattern. If you have `folders: Map<folderName, Set<imageId>>` but your hot path asks "which folders is this image in?", build `imageToFolders: Map<imageId, Set<folderName>>` once upfront. Don't scan all folders per image — that turns an O(1) lookup into O(folders).
 
@@ -63,11 +63,11 @@ Guideline for typing potentially nullable string:
 
 - If the nullable string has no valid `''` state (e.g. mandatory non-empty username), model it as `string | null`
 - If the nullable string has valid `''` state, it's hard to say whether to model as `string | null` or `string` where `''` represents the empty state:
-  - Former is nice and linter/type system reminds us to check for `null`. But then we miss checking `''`. Any over time there's always some callsite that either over-checks or under-checks for `''`.
+  - Former is nice and linter/type system reminds us to check for `null`. But then we miss checking `''`. And over time there's always some callsite that either over-checks or under-checks for `''`.
   - Latter is technically the correct number of states, but has no built-in language support for explicitly checking for `''`.
 - One thing's for sure: don't model a non-nullable string as `string | null`.
 
-Unnecessary `null` in a type makes it hard to remove later. Future maintainers won't know if it was semantically meaningfully, added accidentally, or just an unnecessary defensive measure.
+Unnecessary `null` in a type makes it hard to remove later. Future maintainers won't know if it was semantically meaningful, added accidentally, or just an unnecessary defensive measure.
 
 ## Control Flow
 
@@ -85,12 +85,12 @@ For performance, careful not to reward hack against JIT heuristics, since browse
 
 Avoid excessive asyncs. If needed, at least spot the asyncs that need to go together, and wrap them in a group with Promise.all. Prefer top-down control flow. E.g. don't do one `configLoaded.then(...)`, one `dataLoaded.then(...)`, then some shared `maybeStart()` / `if (fooReady && barReady)` handshake if what you really mean is "wait for both, then start".
 
-Aggressively prefer `switch` over `if/else`, when possible (e.g. union values). Get those exhaustiveness coverages. Write conditions like a functional langauge with pattern matching:
+Aggressively prefer `switch` over `if/else`, when possible (e.g. union values). Get those exhaustiveness coverages. Write conditions like a functional language with pattern matching:
 - Do: `switch (payload.type) { case 'image': return handleImage(payload); case 'text': return handleText(payload); }`
 - Don't: `if (payload.type === 'image') { handleImage(payload); } else if (payload.type === 'text') { handleText(payload); }`
 - Don't: `const dispatch = { image: handleImage, text: handleText }; dispatch[payload.type](payload)`
 
-The latter's especially prominent (using objects as dynamic dispatch tables). It's overly cute, wrecks static analysis, and cannot varie the value (function)'s shape
+The latter's especially prominent (using objects as dynamic dispatch tables). It's overly cute, wrecks static analysis, and cannot vary the value (function)'s shape
 
 Loop invariants are extremely underutilized in reasoning. Understanding what doesn't change makes each iteration easy to verify, and makes static parts easier to lift outside of the loop.
 
@@ -152,7 +152,7 @@ When a change makes passing tests fail, don't just go "regression bad!". First c
 
 ### Exploration
 
-Exploratory work works better without overdousing subagents with context. Careful when setting overly concrete goals. Careful also not have subagents over-critique details. Ideas start fragile and sometime wrong; they then pivot and pivot until the original problem isn't necessarily solved, but rendered unimportant compared to the new idea's value props. If you're handling exploratory tasks, do NOT give up early and view experiments too much in the scope of present day. Prevent subagents from prematurily reducing entropy through petty adversarial critiques. But if you feel we're drifting off to the deep end and confusing ourselves, then validate the general architecture first (again, through quick prototypes). Some early critiques are fine, and sometime crucial and dovetail with rapid iteration & cutting down bad exploration space; for example, concretely actionable/verifiable critiques, falsifiable hypotheses (as opposed to "this'll usually not work" which is sometime just cynicism and are "not even wrong", per Wolfgang Pauli). For actual correctness, early counterexamples obviously help, but those refutations, during explorations, should serve more as spawn new ideas and scope changes/pivots rather than invalidating the exploration.
+Exploratory work works better without overdosing subagents with context. Careful when setting overly concrete goals. Careful also not to have subagents over-critique details. Ideas start fragile and sometime wrong; they then pivot and pivot until the original problem isn't necessarily solved, but rendered unimportant compared to the new idea's value props. If you're handling exploratory tasks, do NOT give up early and view experiments too much in the scope of present day. Prevent subagents from prematurely reducing entropy through petty adversarial critiques. But if you feel we're drifting off to the deep end and confusing ourselves, then validate the general architecture first (again, through quick prototypes). Some early critiques are fine, and sometime crucial and dovetail with rapid iteration & cutting down bad exploration space; for example, concretely actionable/verifiable critiques, falsifiable hypotheses (as opposed to "this'll usually not work" which is sometime just cynicism and are "not even wrong", per Wolfgang Pauli). For actual correctness, early counterexamples obviously help, but those refutations, during explorations, should serve more as spawn new ideas and scope changes/pivots rather than invalidating the exploration.
 
 When you write down a dead end, also write down how hard it was tried. A quick attempt nobody checked doesn't prove much, and someone might want to reopen it later.
 
@@ -170,17 +170,17 @@ Big items that makes TypeScript "unsound" or dangerous:
 - `any`
 - `unknown` (although this one we allow, as an ok escape hatch)
 - over/under-cover switch & if statements (aka non-exhaustive pattern matching, in FP theory)
-- dynamism around object fields (e.g add/remove field, read key as string)
+- dynamism around object fields (e.g. add/remove field, read key as string)
 
 We don't use rules that:
 - drastically slow down checks. We don't use hook rules for example. Even on oxlint
 - are just stylistic nits. And we take an honest look at ourselves to determine what's actually semantically important vs what's just engineering theater
 
-Concretely, for TS config (type check with `bun check`, Bun's built-in checker):
-
-Since `bun check` and oxlint's type-aware mode (whose `oxlint-tsgolint` brings its own TypeScript) cover checking, a project usually doesn't need the `typescript` package at all. If a tool you use still needs TypeScript's programmatic API or `tsserver`, install TypeScript 6 under the `typescript` package name for that tool. TypeScript 7 ships neither.
+We type check with `bun check`, Bun's built-in checker. Since it and oxlint's type-aware mode (whose `oxlint-tsgolint` brings its own TypeScript) cover checking, a project usually doesn't need the `typescript` package at all. If a tool you use still needs TypeScript's programmatic API or `tsserver`, install TypeScript 6 under the `typescript` package name for that tool. TypeScript 7 ships neither.
 
 When `package.json` has a `check` script, a bare `bun check` runs that script instead. So inside the script itself, call `bun check --no-script`, or the script calls itself.
+
+Concretely, for TS config:
 
 ```jsonc
 "strict": true,
@@ -195,7 +195,7 @@ When `package.json` has a `check` script, a bare `bun check` runs that script in
 "noPropertyAccessFromIndexSignature": true, // life-saver
 ```
 
-For linting, we prefer oxlint + tsgolint npm packages for AI verification loop perf. But the recs below work for eslint too:
+For linting, we prefer the `oxlint` + `oxlint-tsgolint` npm packages for AI verification loop perf. But the recs below work for eslint too:
 
 ```jsonc
 "plugins": ["typescript", "oxc", "promise"], // only add plugins whose checks are intentional. Others might be noisy for AI
@@ -245,7 +245,7 @@ Recommended alias in package.json as e.g.:
 }
 ```
 
-Use Knip to periodically find unused files, exports, types, dependencies, and binaries. The config's straightforward, with one nuance below:
+Use Knip to find unused files, exports, types, dependencies, and binaries. The config's straightforward, with one nuance below:
 
 ```ts
 // knip.config.ts
