@@ -73,33 +73,6 @@ export function hnCommentDocToPlainText(doc: HNCommentDoc, blockSeparator = ''):
     .join(blockSeparator)
 }
 
-export function renderHNCommentDoc(doc: HNCommentDoc): DocumentFragment {
-  const fragment = document.createDocumentFragment()
-
-  for (let blockIndex = 0; blockIndex < doc.blocks.length; blockIndex++) {
-    const block = doc.blocks[blockIndex]!
-    switch (block.kind) {
-      case 'paragraph':
-        if (blockIndex === 0) appendRuns(fragment, block.runs)
-        else {
-          const paragraph = document.createElement('p')
-          appendRuns(paragraph, block.runs)
-          fragment.appendChild(paragraph)
-        }
-        break
-
-      case 'codeBlock': {
-        const codeBlock = document.createElement('pre')
-        codeBlock.textContent = block.text
-        fragment.appendChild(codeBlock)
-        break
-      }
-    }
-  }
-
-  return fragment
-}
-
 function pushElementParagraphBlock(blocks: HNBlock[], paragraphElement: HTMLElement) {
   const runs = parseParagraphRuns(paragraphElement.childNodes)
   if (runs.length > 0) blocks.push({kind: 'paragraph', runs})
@@ -202,29 +175,4 @@ function trimParagraphRuns(runs: HNRun[]) {
 
 function normalizeInlineWhitespace(text: string) {
   return text.replace(/\s+/g, ' ')
-}
-
-function appendRuns(parent: DocumentFragment | HTMLElement, runs: HNRun[]) {
-  for (const run of runs) {
-    switch (run.kind) {
-      case 'text':
-        parent.appendChild(document.createTextNode(run.text))
-        break
-
-      case 'italic': {
-        const italic = document.createElement('i')
-        italic.textContent = run.text
-        parent.appendChild(italic)
-        break
-      }
-
-      case 'link': {
-        const link = document.createElement('a')
-        link.href = run.href
-        link.textContent = run.text
-        parent.appendChild(link)
-        break
-      }
-    }
-  }
 }
