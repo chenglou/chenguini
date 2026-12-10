@@ -2,68 +2,66 @@
 
 ## Data Modeling
 
-Data structures dictate access patterns and vice-versa, so question & model data first and foremost. Change data structure if a new feature requires remodeling and do NOT incrementally tack things on out of temporary convenience. However during quick iterations, where access patterns are unknown, you should quickly and roughly change data and patch accesses when they unbottleneck further work (like hypotheses and tangential verifications). But **never** forget a final data solidification pass at the end of the turn. Data left unfinished tends to ship in that format, then rot. You should **not** be optimizing for shorter amount of edits. Remodeling things from source (aka data) lets you & types trivially fix downstream problems and save effort globally.
+First and foremost: **eliminate state**, including tightening state-space cardinality (algebraic data types: sum types over product types, e.g. a tagged union instead of independent `loading`/`error`/`data` fields).
 
-Prefer type and union over interface and enum.
+For irreducible state, model data structures and access patterns first. Remodel data when a feature requires it; do NOT incrementally tack fields on for convenience. During quick iterations with unknown access patterns, rough-patch data to unbottleneck hypotheses, then **always** run a final data solidification pass before finishing (unfinished shapes ship and rot). Do NOT optimize for fewer edits; remodeling at the data source lets types guide trivial downstream fixes.
 
-Parse & validate your data as early as possible. Don't pass down half-validated data then do ad-hoc checks in downstream call sites. For example, don't half-parse a payload then re-transform & check some of its fields in call sites later.
+Prefer `type` and union over `interface` and `enum`.
 
-Parse and normalize early but don't _interpret_ too early. Interpret data at a narrow useful scope that will see all interacting data and has a real reason to own the result. If e.g. a click handler only sees the click, but render also sees scroll position, hit targets and route state, store the click (or any other raw fact you'd otherwise lose) and let render decide what it means.
+Parse and validate at the earliest entry boundary (e.g. API response, file/CLI read, user input) into a strict typed projection of what the program actually consumes, avoiding downstream re-transforms. Ignore unused extra info.
 
-Two systems want different data representations. Expect data shape pressure at those boundaries. A text layout helper, canvas renderer, or search index may want data grouped, flattened, indexed, or split differently than your app does. As much as you can, own your data shapes and be very careful delegating those to a boundary you don't control, e.g. a third-party library. In the age of AI, you should strongly suggest rolling some deps yourself and recalibrate your cost benefit analysis; it's likely better to own the logic rather than outsourcing.
+Normalize early, but interpret late: store raw facts you'd otherwise lose (e.g. a click's coordinates in the event handler), and interpret them at the narrowest scope that sees all interacting state (e.g. render, which also sees scroll position, hit targets, and route).
 
-Put a guarantee in the data shape only when it stays true wherever the value goes. If it only becomes true because one helper made it that way, check that helper instead.
+Own your app's core data shapes and isolate subsystem or library representation mismatches (e.g. text layout, canvas, search index wanting flattened or indexed views) behind thin adapters. Roll your own data and logic; keep proven libraries for security or spec-heavy interop (e.g. crypto, auth).
 
-Good data shape guarantee: `type NonEmpty<T> = [T, ...T[]]` when empty really is impossible. The guarantee belongs to the value no matter who reads it.
-Bad data shape guarantee: `type SortedRows = Row[]` if any caller can still push an unsorted row. That's just a name. Either hide the constructor/mutation path, or check the helper that produces the rows.
-Bad producer guarantee: forcing every downstream renderer to accept `StackedRowsFromThisOneLayoutHelper` because one helper builds spaced rows. If the type name starts sounding like a whole algorithm, the data model is probably doing too much.
+Encode an invariant in a type only when it holds everywhere the value goes; otherwise enforce it as a postcondition in the producing helper.
+- Good: `type NonEmpty<T> = readonly [T, ...T[]]` (holds for every reader; use only when mostly read/passed through, since generic array operations like `.map()` drop back to `T[]` and spawn wrapper churn).
+- Bad (weak): `type SortedRows = Row[]` if callers can still push unsorted rows. Use `readonly` or an opaque constructor, or enforce the invariant at the producer instead.
+- Bad (leaky): forcing every renderer to take `StackedRowsFromThisOneLayoutHelper` (when they only need `{ row, y }[]`). Don't encode a single helper's algorithm into app-wide types.
 
 DO NOT prematurely optimize data for performance at the cost of simplicity:
-- Avoid caching
-- Ideally, derived data should be computed and then gone, in the same scope as the inputs that produced them. Fewer lifetimes mismatches, less staleness
-- Imagine: if multiple callsites need the same derived data in the same scope, we'd obviously compute it once and then use it many times below. But somehow, it feels ickier to store that derived data alongside the same object that holds the inputs that produced it. This is because a local derived value is just a computation result, but a derived field stored on the object becomes state. Its lifetime now follows the object rather than the evaluation that justified it, so you have created a second representation of the same fact, plus an invalidation problem
-- Highly value single source of truth. Avoid denormalizing & adding auxiliary fields on data that we could have just computed on the fly. Computations over data you already hold are quasi-free compared to memory unless you have just-in-time written proof otherwise
-- Keep fewer data structures, flatter data, and collapse data with the same lifetimes together. E.g. store those same-lifetime values into object fields so that they're created & deleted together when we manipulate the obj. This is also why we avoid denormalized data, because having stuff in 2+ places falsely conveys extra degrees of freedom. Think as if you need to manually allocate them; your app/component doesn't have _that_ many different lifetimes!
-- Immutability is a good default, but for large collections it thrashes perf & memory, which has the second-order effect of breeding worse architectural patches on top to compensate. When you realize that holistically, this is happening, keeping the data mutable to remove that extra layer, is a much better trade. This applies to other lesser-of-two-evils patterns where tight & careful low-level engineering avoids a whole lot of post-hoc high-level smarts. Do view things holistically for this reason.
+- Avoid caching unless proven necessary (see Caching).
+- Compute derived data ephemerally in the local scope where it is used, then let it go. Do NOT store derived fields on the object/state holding their inputs; that turns a computation into state with lifetime & invalidation problems.
+- Keep a single source of truth. Do NOT denormalize or add auxiliary fields you can compute on the fly unless you have measured proof.
+- Keep fewer, flatter data structures, and colocate same-lifetime values in the same object so they are created and deleted together. Avoid splitting one fact across 2+ places (false degrees of freedom).
+- Default to immutability, but prefer mutability for scoped data, loops and large collections since reckless immutability thrashes perf/memory and forces worse architectural patches on top. Prefer tight, careful low-level engineering over layers of post-hoc high-level workarounds.
 
-If behavior genuinely differs by some dimension, say, browser, feature flag, or mode, model that difference explicitly in one place. Don't weave it through a bunch of local conditionals.
+When behavior varies by a dimension (e.g. browser, feature flag, mode), collect it into one place at the boundary and resolve it once instead of scattering local conditionals.
 
-DO NOT write defensive code like `foo?.bar?.baz`, or bigger defensive patterns that silence potential upstream causes of errors. Things are well-typed, and if weird type-related errors happen, that means somewhere _upstream_ is broken and needs fixing, not silenced per-callsite. Let it crash early.
-Do consider defensive code in the context of provably shaky boundaries, e.g. user input, network responses. But don't overdo it.
+Do NOT write defensive code (`foo?.bar?.baz`) inside typed internals; let upstream bugs fail loudly so they get fixed at the source. Put defensive checks only at genuinely untrusted boundaries (user input, network), and don't overdo it.
 
-Think twice before using overly generic data structures like Map and Set. They're fine in many cases, but in many others, it just means you haven't leveraged more properties & strong assumptions from your domain. Array's often a better bet unless your algorithm really needs `O(1)` access. Think more in C-style terms: where is a hash map more appropriate despite its higher friction?
+Use tagged unions, records and tuples for heterogeneous domains. Use arrays for homogeneous domains (linear scans on small arrays win on cache locality). Prefer Map and Set last, when you truly need `O(1)` access over a large amount of data. Code like C.
+
 Data structures tier:
 - Tagged unions
 - Record/tuple
 - Array
-- Map/set
+- Map/Set
 
-When using homogeneous collections (array, map, set), avoid special-casing specific items. Items can be tagged unions if needed. True heterogeneity belongs in object and tuple.
+Orient data structures to match your hot access pattern. If you have `folders: Map<folderName, Set<imageId>>` and frequently ask "which folders contain this image?", build an inverted index (`imageToFolders: Map<imageId, Set<folderName>>`) upfront instead of scanning all folders per lookup.
 
-Orient your data structure to match your access pattern. If you have `folders: Map<folderName, Set<imageId>>` but your hot path asks "which folders is this image in?", build `imageToFolders: Map<imageId, Set<folderName>>` once upfront. Don't scan all folders per image; that turns an O(1) lookup into O(folders).
-
-If you wanna refactor a data structure that's used everywhere, and can't do it one shot, make the new data structure, have it side by side with the old, and gradually migrate to the new one. Ideally, don't make the new one into a new state, since old callsites mutating the old data structure wouldn't have their changes reflected in the new one, and vice versa. So derive the new one from the old one each time through some function. Naturally, the accessors modifying the new one should, under the hood, mutate the old one (then the new one is again, automatically derived from the old one). Unidirectional data flow. Do this migration ONLY if data is actually long living. A local refactor isn't that. Long production userdata, is that.
+For local refactors, remodel in one shot and let types fix callsites. For persisted userdata, migrate eagerly at the earliest entry boundary with frozen versioned schemas (see `data-migration.md`); for live multi-version production databases, add the new schema alongside the old, dual-write & backfill, switch reads, then drop the old schema.
 
 ### String
 
-Strings are almost as bad as `any` and `unknown`. If you're parsing, splitting, or regex-matching a string repeatedly, it should have been a structured type upstream. If there's already such data type and you're still forced to use the original unparsed string, then that data type was modeled too tightly and lost necessary info. Fix that instead
-Careful making a composite key through string concat of parts (e.g. `` `${id}-${index}` `` as a Set key). In a hot loop this allocates a string per lookup
+Avoid stringly-typed data; strings are almost as bad as `any` and `unknown`. Represent parsed values as structured types upstream rather than repeatedly parsing, splitting, or regexing the same string (if you still need the raw string, **widen** the structured type. This means you over-trimmed upstream). Use opaque/branded types for IDs so they aren't manipulated as raw strings. Do NOT build hot-loop composite keys by concatenating strings (e.g. `` `${id}-${index}` `` allocates per lookup).
 
-Prefer views over copied text when code keeps regrouping the same source. If the source is one string, store `{ start, end }`, move those views around, and slice only at print/measure/render time. If the source is already a list of chunks, don't flatten it just for this rule; carry views into those chunks. E.g. a code editor token should point at the source range for `user.name`, not store `['user', '.', 'name']` and keep rejoining it for highlighting, search, and wrapping. JS engines under the hood might treat string slice as views automatically. But this concept's still valid in userland.
+Prefer zero-copy views, e.g. `{ start, end }`, over copying substrings when multiple passes slice or group the same source text; materialize strings only at print/measure/render time. If the source is already a list of chunks, carry views into those chunks instead of flattening them (e.g. a code editor token points at the source range for `user.name` rather than storing `['user', '.', 'name']` and rejoining it for highlighting, search, and wrapping).
 
 ### Nullability
 
-Guideline for typing potentially nullable string:
+Typing nullable strings:
+- The string's actually non-nullable: do NOT add nullability.
+- String's nullable, with no valid `''` state (e.g. optional non-empty nickname, or username when logged out): use `string | null`. Bare `string` (with `''` as `null`) matches the cardinality `1 + (n - 1)`, but hides the absent case from the type checker so callsites silently pass it through. Use a branded `NonEmptyString | null` only when the value is mostly passed through untouched (otherwise good reusable generic string operations would drop the brand and this creates wrapper churn which is a bigger evil than mismatched cardinality).
+- String's nullable, with valid `''` state: `string | null`
 
-- If the nullable string has no valid `''` state (e.g. mandatory non-empty username), model it as `string | null`
-- If the nullable string has valid `''` state, it's hard to say whether to model as `string | null` or `string` where `''` represents the empty state:
-  - Former is nice and linter/type system reminds us to check for `null`. But then we miss checking `''`. And over time there's always some callsite that either over-checks or under-checks for `''`.
-  - Latter is technically the correct number of states, but has no built-in language support for explicitly checking for `''`.
-- One thing's for sure: don't model a non-nullable string as `string | null`.
+Do the same analysis for arrays and others.
 
-Unnecessary `null` in a type makes it hard to remove later. Future maintainers won't know if it was semantically meaningful, added accidentally, or just an unnecessary overcovering defensive measure.
+Do NOT add unnecessary nullables to types (including suspiciously optional object fields and arguments). Future readers cannot tell whether the extra state was meaningful or defensive over-coverage, making it hard to remove.
 
 ## Control Flow
+
+First and foremost: **eliminate control flow**.
 
 Resist future-proofing with generic helpers if you've only encountered one instance of the logic. The more abstract it gets, the bigger the risk for vagueness. The more indirection there is, the more the reader has to mentally compute the chain of generic logic to understand the callsite. This also closes off cleaner situation-specific algorithms and naming. Keep it local first. Generalize later when there are more real uses.
 
@@ -180,7 +178,7 @@ Concretely, for TS config:
 "noUnusedLocals": true,
 "noUnusedParameters": true,
 "exactOptionalPropertyTypes": true,
-"allowUnreachableCode": true, // we allow this because our editor settings' uses "source.fixAll", which fixes everything on save. But then temporarily dead code gets removed during iteration, which sucks. So we replace this with oxlint's "no-unreachable" rule, which isn't auto-fixed
+"allowUnreachableCode": true, // we allow this because our editor settings use "source.fixAll", which fixes everything on save. But then temporarily dead code gets removed during iteration, which sucks. So we replace this with oxlint's "no-unreachable" rule, which isn't auto-fixed
 "noFallthroughCasesInSwitch": true,
 "noPropertyAccessFromIndexSignature": true, // life-saver
 ```
