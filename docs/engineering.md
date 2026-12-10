@@ -16,7 +16,7 @@ Own your app's core data shapes and isolate subsystem or library representation 
 
 Encode an invariant in a type only when it holds everywhere the value goes; otherwise enforce it as a postcondition in the producing helper.
 - Good: `type NonEmpty<T> = readonly [T, ...T[]]` (holds for every reader; use only when mostly read/passed through, since generic array operations like `.map()` drop back to `T[]` and spawn wrapper churn).
-- Bad (weak): `type SortedRows = Row[]` if callers can still push unsorted rows. Use `readonly` or an opaque constructor, or enforce the invariant at the producer instead.
+- Bad (weak): `type SortedRows = Row[]` if callers can still push unsorted rows. Use `readonly` and an opaque constructor (cloning/owning the array), or enforce the invariant at the producer instead.
 - Bad (leaky): forcing every renderer to take `StackedRowsFromThisOneLayoutHelper` (when they only need `{ row, y }[]`). Don't encode a single helper's algorithm into app-wide types.
 
 DO NOT prematurely optimize data for performance at the cost of simplicity:
@@ -30,7 +30,7 @@ When behavior varies by a dimension (e.g. browser, feature flag, mode), collect 
 
 Do NOT write defensive code (`foo?.bar?.baz`) inside typed internals; let upstream bugs fail loudly so they get fixed at the source. Put defensive checks only at genuinely untrusted boundaries (user input, network), and don't overdo it.
 
-Use tagged unions, records and tuples for heterogeneous domains. Use arrays for homogeneous domains (linear scans on small arrays win on cache locality). Prefer Map and Set last, when you truly need `O(1)` access over a large amount of data. Code like C.
+Use tagged unions, records and tuples for heterogeneous domains. Use arrays for homogeneous domains (linear scans on small arrays avoid hashing overhead, and packed primitives / `TypedArray` / SoA get true cache locality). Prefer Map and Set last, when you truly need `O(1)` access over a large amount of data. Code like C.
 
 Data structures tier:
 - Tagged unions
@@ -44,7 +44,7 @@ For local refactors, remodel in one shot and let types fix callsites. For persis
 
 ### String
 
-Avoid stringly-typed data; strings are almost as bad as `any` and `unknown`. Represent parsed values as structured types upstream rather than repeatedly parsing, splitting, or regexing the same string (if you still need the raw string, **widen** the structured type. This means you over-trimmed upstream). Use opaque/branded types for IDs so they aren't manipulated as raw strings. Do NOT build hot-loop composite keys by concatenating strings (e.g. `` `${id}-${index}` `` allocates per lookup).
+Avoid stringly-typed data; strings are almost as bad as `any`. Represent parsed values as structured types upstream rather than repeatedly parsing, splitting, or regexing the same string (if you still need the raw string, **widen** the structured type. This means you over-trimmed upstream). Use opaque non-string types for IDs so they aren't manipulated as raw strings (or branded strings if you only need to prevent mixing ID kinds). Do NOT build hot-loop composite keys by concatenating strings (e.g. `` `${id}-${index}` `` allocates per lookup).
 
 Prefer zero-copy views, e.g. `{ start, end }`, over copying substrings when multiple passes slice or group the same source text; materialize strings only at print/measure/render time. If the source is already a list of chunks, carry views into those chunks instead of flattening them (e.g. a code editor token points at the source range for `user.name` rather than storing `['user', '.', 'name']` and rejoining it for highlighting, search, and wrapping).
 
@@ -71,7 +71,7 @@ Before adding an optimization branch or cache, run the unconditional worst-case 
 
 Reach for **optimization branches and caches last**: they speed up average-case paths while worsening tail latency (e.g. cutting a 4ms frame to 1ms while spiking worst-case frame time to 10ms and dropping frames). Add a fast path only when it barely adds complexity, or when tail latency cannot improve further and still misses a UX threshold.
 
-When measured perf demands low-level tuning, stick to JIT-stable patterns: monomorphic object shapes (hidden classes), `TypedArray` or packed homogeneous arrays (e.g. holding only floats instead of mixing ints and floats), filling one preallocated buffer instead of allocating per item, SoA, etc. Measure first and comment any JIT trick.
+When measured perf demands low-level tuning, stick to JIT-stable patterns: monomorphic object shapes (hidden classes), `TypedArray` or packed homogeneous arrays (avoiding sparse holes like `new Array(n)` and avoiding mixing numbers with `null`/`undefined`/objects, which forces boxed elements), filling one preallocated buffer instead of allocating per item, SoA, etc. Measure first and comment any JIT trick.
 
 Minimize `async` sprawl and prefer top-down control flow. Group concurrent awaits with `Promise.all` instead of scattered `.then()` callbacks and manual `if (fooReady && barReady)` readiness flags.
 
@@ -88,7 +88,7 @@ Compute shared setup work once at the common upstream scope instead of repeating
 
 Avoid iterators (extra work and allocations) when regular loops work. A single `forEach`/`map`, or `filter`+`map`, is fine; convert longer chains to regular loops. Avoid `reduce` (except trivial sums) and `flatMap`; needing `reduce` on objects usually signals bad data modeling.
 
-`O(n^2)` and `O(nm)` are fine when bounded by the domain (e.g. ~4 items × ~tens of collections, or 10k rows × ~4 items per row); avoid them when both dimensions (or `n` in `O(n^2)`) grow unboundedly with user data (10k rows × 10k lookups). Watch for hidden multiplicative loops across function/module boundaries and hot re-renders: a locally innocent `O(n)` helper (like `.find()` or `.includes()`) called inside an outer loop or repeated re-render silently becomes `O(n^2)` (e.g. 4 helpers × 10k rows × 18 re-renders). Treat `O(n^3)` outside math algorithms as a data-modeling bug.
+`O(n^2)` and `O(nm)` are fine when bounded by the domain (e.g. ~4 items × ~tens of collections, or 10k rows × ~4 items per row); avoid them when both dimensions (or `n` in `O(n^2)`) grow unboundedly with user data (10k rows × 10k lookups). Watch for hidden multiplicative loops across function/module boundaries and hot re-renders: a locally innocent `O(n)` helper (like `.find()` or `.includes()`) called per item inside an `O(n)` outer loop becomes `O(n^2)` (e.g. 10k rows × 10k lookups), amplified further by repeated re-renders (× 18). Treat `O(n^3)` outside math algorithms as a data-modeling bug.
 
 Between monkey-patching data vs control flow, the latter is the lesser evil if unavoidable.
 
@@ -98,13 +98,13 @@ Quick test for a patch: describe the fix in one sentence. A proper fix states a 
 
 Avoid exceptions for expected, recoverable failures: they are non-local control flow that hide error paths and leave partial state. Model expected failures with regular data (e.g. a `Result` tagged union), and wrap throwing external APIs in `try/catch` at the call boundary.
 
-Reserve `throw` for unrecoverable errors and programmer invariant violations (e.g. React context used outside its provider, guaranteed DOM node missing). Do NOT swallow invariant violations into `null` and bloat app state; catch them at a top-level boundary (ErrorBoundary, per-request handler) so crashes stay loud and contained.
+Reserve `throw` for unrecoverable errors and programmer invariant violations (e.g. React context used outside its provider, guaranteed DOM node missing). Do NOT swallow invariant violations into `null` and bloat app state; catch them at a top-level boundary (ErrorBoundary + global `error`/`unhandledrejection` listeners on the client, per-request handler on the server) so crashes stay loud and contained.
 
 ### Model The Dependency Order Directly
 
 Derive sibling outputs once from their shared upstream fact and pass them down to all consumers (e.g. compute an animated card's position once and feed both its DOM styles and sibling effects from it, rather than writing to the DOM and re-measuring it elsewhere).
 
-Hand-roll layout when you already know the geometry; when DOM measurements (`getBoundingClientRect`, `ResizeObserver`) are unavoidable, batch all DOM reads before writes in one pass to prevent forced synchronous layout (layout thrashing).
+Hand-roll layout when you already know the geometry. When synchronous DOM measurements (`getBoundingClientRect`, `offsetWidth`) are unavoidable, batch all reads before writes in one pass to prevent forced synchronous layout (layout thrashing). Avoid feeding `ResizeObserver` back into layout logic: it fires post-layout, inverting dependency order and forcing extra layout passes.
 
 For heterogeneous ordering and precedence, write the order explicitly in one list or resolver per competing scope, rather than letting it emerge from implicit execution order, callback registration, or scattered magic numbers (e.g. one ordered z-index table instead of scattered `z-index: 999`, one scroll resolver instead of competing auto-scroll, `scrollTo`, or listeners, one explicit config precedence list for CLI flags / env / file defaults). Truly independent subsets can stay in their own local scope (e.g. an isolated CSS stacking context, their own file) to avoid one noisy centralized table.
 
