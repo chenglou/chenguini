@@ -24,7 +24,8 @@ DO NOT prematurely optimize data for performance at the cost of simplicity:
 - Compute derived data ephemerally in the local scope where it is used, then let it go. Do NOT store derived fields on the object/state holding their inputs; that turns a computation into state with lifetime & invalidation problems.
 - Keep a single source of truth. Do NOT denormalize or add auxiliary fields you can compute on the fly unless you have measured proof.
 - Keep fewer, flatter data structures, and colocate same-lifetime values in the same object so they are created and deleted together. Avoid splitting one fact across 2+ places (false degrees of freedom).
-- Default to immutability, but prefer mutability for scoped data, loops and large collections since reckless immutability thrashes perf/memory and forces worse architectural patches on top. Prefer tight, careful low-level engineering over layers of post-hoc high-level workarounds.
+
+Default to immutability, but prefer mutability for scoped data, loops and large collections since reckless immutability thrashes perf/memory and forces worse architectural patches on top. Prefer tight, careful low-level engineering over layers of post-hoc high-level workarounds.
 
 When behavior varies by a dimension (e.g. browser, feature flag, mode), collect it into one place at the boundary and resolve it once instead of scattering local conditionals.
 
