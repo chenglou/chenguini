@@ -115,7 +115,7 @@ Recompute instead of caching by default: computing is cheap and ephemeral, where
 
 Avoid React's `useMemo` and `useCallback` for speculative perf; use them only for measured hot subtrees or when referential identity is required for correctness (e.g. preventing effect re-subscriptions).
 
-## Iteration
+## Workflow
 
 You can, but do not use enough of, small prototypes to validate your ideas. Start with quick, cheap, exploratory ways to gain confidence and/or to cut down on hypothesis space: temporary scaffold, debug helpers, repl. Make estimates and refine them through these quick iterations. Not enough cheap tries during the process!
 
