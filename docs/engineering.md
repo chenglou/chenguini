@@ -61,76 +61,58 @@ Do NOT add unnecessary nullables to types (including suspiciously optional objec
 
 ## Control Flow
 
-First and foremost: **eliminate control flow**.
+First and foremost: **eliminate control flow**. Every extra branch multiplies states, hides bugs, and creates uneven latency. **Take this seriously.**
 
-Resist future-proofing with generic helpers if you've only encountered one instance of the logic. The more abstract it gets, the bigger the risk for vagueness. The more indirection there is, the more the reader has to mentally compute the chain of generic logic to understand the callsite. This also closes off cleaner situation-specific algorithms and naming. Keep it local first. Generalize later when there are more real uses.
+Keep logic inline on first use. Extract a shared helper only when multiple real uses share substantial logic behind a narrow interface; if sharing requires a bag of mode flags or callbacks to paper over caller differences, duplicate the code inline instead.
 
-A good helper should create _local_, not global, "shape" pressure. Quick test: if you removed the helper tomorrow, would you only delete one adapter, or would you have to remodel your app state and control flow? If only the adapter breaks, the helper fits. If the whole app now has to carry the helper's shape around, the API is too prescriptive.
+A helper should adapt to the app's data and control flow, not reshape them around itself (library, not mini-framework). Quick test: if you replace or inline the helper tomorrow, only its callsites or a thin adapter should change; if you have to remodel app state or restructure calling control flow (e.g. wrapping your flat array in the helper's class or handing over lifecycle callbacks), the API is too prescriptive.
 
-**The best control flow is no control flow**. Every branch is an evil that might not be necessary. No branching means catering to the worst-case, which enables static & uniform reasoning, enables predictable runtime cost, avoids hiding bugs that need to be discovered & debugged later on due to state explosion, etc. **Take this seriously**
+Before adding an optimization branch or cache, run the unconditional worst-case path and measure its tail latency against your frame/latency budget. Keep work uniform and branchless (like shaders or real-time systems) whenever the unconditional path is fast enough. Do NOT hide bad perf behind nested `if`s or lazy imports.
 
-Do not patch bad perf by hiding them behind obscure control flows, e.g. nested ifs & lazy imports. These often obscure the root degradation. The reason to prefer making systems with even latency and throughput (like shaders or real-time systems), is that they're branchless, predictable, uniform-cost; they automatically cover tail cases _and_ lower code complexity and iteration complexity (fewer ifs to test). So before adding more conditionals, empirically check if catering to the worst case is good enough.
+Reach for **optimization branches and caches last**: they speed up average-case paths while worsening tail latency (e.g. cutting a 4ms frame to 1ms while spiking worst-case frame time to 10ms and dropping frames). Add a fast path only when it barely adds complexity, or when tail latency cannot improve further and still misses a UX threshold.
 
-Branches and caches often lower the cost of golden scenarios while raising the cost of worst-case scenarios; **these should be reached for last**. We don't want to reduce a 4ms frame to 1ms while increasing it to 10ms in the worst case (a frame drop).
+When measured perf demands low-level tuning, stick to JIT-stable patterns: monomorphic object shapes (hidden classes), `TypedArray` or packed homogeneous arrays (e.g. holding only floats instead of mixing ints and floats), filling one preallocated buffer instead of allocating per item, SoA, etc. Measure first and comment any JIT trick.
 
-So try to cater to worst-case frame latency first, though not only. A slight worst-case regression can be fine for a real gain, and a best-case gain that barely adds complexity is usually worth taking. And if the worst case can't improve and still misses a UX threshold (say it still drops frames), improve the best case too.
+Minimize `async` sprawl and prefer top-down control flow. Group concurrent awaits with `Promise.all` instead of scattered `.then()` callbacks and manual `if (fooReady && barReady)` readiness flags.
 
-For performance, careful not to reward hack against JIT heuristics, since browser JITs are moving targets. If you need that level of perf, aim for the stable heuristics, like stable types, good allocation patterns and brutalist C-like code. E.g. forcing a number array to hold only floats instead of a mix of ints and floats, or filling one preallocated buffer instead of allocating per item (measure though. No perf theatrics when optimizing). Leave comments for JIT tricks. Although stable types (numbers, fixed object shapes) are less about JIT and more about general good coding practice.
-
-Avoid excessive asyncs. If needed, at least spot the asyncs that need to go together, and wrap them in a group with Promise.all. Prefer top-down control flow. E.g. don't do one `configLoaded.then(...)`, one `dataLoaded.then(...)`, then some shared `maybeStart()` / `if (fooReady && barReady)` handshake if what you really mean is "wait for both, then start".
-
-Aggressively prefer `switch` over `if/else`, when possible (e.g. union values). Get those exhaustiveness coverages. Write conditions like a functional language with pattern matching:
+Aggressively prefer `switch` over `if/else` for unions to get exhaustiveness checking:
 - Do: `switch (payload.type) { case 'image': return handleImage(payload); case 'text': return handleText(payload); }`
 - Don't: `if (payload.type === 'image') { handleImage(payload); } else if (payload.type === 'text') { handleText(payload); }`
-- Don't: `const dispatch = { image: handleImage, text: handleText }; dispatch[payload.type](payload)`
+- Don't: `const dispatch = { image: handleImage, text: handleText }; dispatch[payload.type](payload)` (object dispatch tables break static analysis and force uniform function shapes).
 
-The latter's especially prominent (using objects as dynamic dispatch tables). It's overly cute, wrecks static analysis, and cannot vary the value (function)'s shape
+**Strongly** identify loop invariants and hoist static work outside the loop.
 
-Loop invariants are extremely underutilized in reasoning. Understanding what doesn't change makes each iteration easy to verify, and makes static parts easier to lift outside of the loop.
+Prefer `for` loops over `while` loops unless the condition genuinely needs `while`; when using `while`, make progress and termination obvious.
 
-With while loops, make progress/index advancement intuitive. It's usually more general/powerful, and thus more troublesome, than regular loops. Model it as much as possible as regular loops without contorting yourself (you probably used `while` instead of `for` for a good reason).
+Compute shared setup work once at the common upstream scope instead of repeating it across callsites or hiding the redundancy behind a helper.
 
-Not all code reuse is good. Before extracting similar calls into helpers, consider whether the redundant work is actually a manifestation of a control flow that didn't properly compute the shared part before the downstream usage sites.
+Avoid iterators (extra work and allocations) when regular loops work. A single `forEach`/`map`, or `filter`+`map`, is fine; convert longer chains to regular loops. Avoid `reduce` (except trivial sums) and `flatMap`; needing `reduce` on objects usually signals bad data modeling.
 
-Avoid iterators if regular loops work. They hide extra work and allocs
-A single forEach or map over data is fine. filter + map or map + filter are too. But more than that, you're not saving on conciseness; convert to regular loops.
-Avoid `reduce` in most cases except for simple cases like summing up numbers. Using reduce, especially with objects, likely means the data modeling is wrong. Likewise with `flatMap` most of the time.
+`O(n^2)` and `O(nm)` are fine when bounded by the domain (e.g. ~4 items × ~tens of collections, or 10k rows × ~4 items per row); avoid them when both dimensions (or `n` in `O(n^2)`) grow unboundedly with user data (10k rows × 10k lookups). Watch for hidden multiplicative loops across function/module boundaries and hot re-renders: a locally innocent `O(n)` helper (like `.find()` or `.includes()`) called inside an outer loop or repeated re-render silently becomes `O(n^2)` (e.g. 4 helpers × 10k rows × 18 re-renders). Treat `O(n^3)` outside math algorithms as a data-modeling bug.
 
-Usually, O(n^2) or O(nm) are fine if n and m are bounded by the domain, e.g. images per job (~4) × collections (~tens) = ~hundreds. It's not fine when one n or m are user data that grows unboundedly (10k jobs, feed items). Watch out for bounded-looking inner loops that get nested inside an unbounded outer loop and repeated across the system — each instance is cheap but 4 repetitions × 10k jobs × 18 re-renders adds up. If you encounter O(n^3), then you're either doing interesting mathy things or you're likely modeling your product data wrong.
+Between monkey-patching data vs control flow, the latter is the lesser evil if unavoidable.
 
-Between monkey-patching data vs control flow, the latter is the lesser evil, but still, don't do it.
-
-Quick test for a patch: describe the fix in one sentence. A proper fix sounds like a rule of the domain, e.g. "February has 29 days in leap years". A patch sounds like a rule about the inputs that failed, e.g. "if the date is 2024-02-29, skip the check". If the proper rule's too costly, say what simpler assumption you're making instead, and when it's wrong.
+Quick test for a patch: describe the fix in one sentence. A proper fix states a domain rule ("February has 29 days in leap years"); a patch targets the failing input ("if the date is 2024-02-29, skip the check"). If the proper rule is too costly, explicitly document the simpler assumption and when it fails.
 
 ### Exceptions
 
-Exceptions are non-local control flow. They cause invalid states. Avoid them, apart from 2 cases:
-- _Do_ throw when something is unrecoverable. Use it the same way some languages use `panic`
-- _Do_ throw instead of silently hiding big invariant violations, e.g. when a React context is only supposed to be used in certain paths, or when a DOM node that's guaranteed to be present is missing. Silencing those end up making you propagate e.g. a null value, making your app state look much bigger than it actually is. See the early `null` section
+Avoid exceptions for expected, recoverable failures: they are non-local control flow that hide error paths and leave partial state. Model expected failures with regular data (e.g. a `Result` tagged union), and wrap throwing external APIs in `try/catch` at the call boundary.
 
-If the error is actually expected and recoverable, don't throw; model with regular data/control flow. When using APIs that throw, try & catch them early.
+Reserve `throw` for unrecoverable errors and programmer invariant violations (e.g. React context used outside its provider, guaranteed DOM node missing). Do NOT swallow invariant violations into `null` and bloat app state; catch them at a top-level boundary (ErrorBoundary, per-request handler) so crashes stay loud and contained.
 
 ### Model The Dependency Order Directly
 
-If two parts of your app depend on the same upstream fact, derive both from that fact. Don't make the program rediscover dependencies it already knows.
+Derive sibling outputs once from their shared upstream fact and pass them down to all consumers (e.g. compute an animated card's position once and feed both its DOM styles and sibling effects from it, rather than writing to the DOM and re-measuring it elsewhere).
 
-Reactive systems, event-driven systems, and DOM-driven code often do black-box theater here: one part "emits", "updates", or "writes to the DOM", and another part tries to recover info later. This hides order and precedence, then later someone has to reconstruct them from timing, subscription order, or DOM reads. DOM-related layout especially causes this problem: `getBoundingClientRect`, `ResizeObserver` and others should be considered escape hatch hacks exemplary of such unclear control flow/ordering. Unfortunately, a giant ecosystem of APIs rely on DOM layout and thus call these. If you're able to e.g. hand-roll layout logic, doing so might be worthwhile.
+Hand-roll layout when you already know the geometry; when DOM measurements (`getBoundingClientRect`, `ResizeObserver`) are unavoidable, batch all DOM reads before writes in one pass to prevent forced synchronous layout (layout thrashing).
 
-- don't update an animated card's DOM position, then measure the DOM somewhere else to drive a sibling effect. Compute the card position once, then feed both the DOM styles and the sibling effect from it.
-- don't fire several events and let downstream listeners reconstruct which state won. Put that ordering logic in one place that sees the relevant state, then feed the result downstream.
-
-Your app is more of a white box than these systems pretend. Keep the ordering logic in one place. If something has to be messy, let it be visibly messy in one place instead of spread across listeners, effects, and DOM reads.
+For heterogeneous ordering and precedence, write the order explicitly in one list or resolver per competing scope, rather than letting it emerge from implicit execution order, callback registration, or scattered magic numbers (e.g. one ordered z-index table instead of scattered `z-index: 999`, one scroll resolver instead of competing auto-scroll, `scrollTo`, or listeners, one explicit config precedence list for CLI flags / env / file defaults). Truly independent subsets can stay in their own local scope (e.g. an isolated CSS stacking context, their own file) to avoid one noisy centralized table.
 
 ## Caching
 
-Modern computing's much cheaper than memory. Recompute instead of storing the result. Computing, being ephemeral, avoids lifetime issues. If you have to cache, consider it more as a temporary acceleration structure, like in dynamic programming. Here are some notable exceptions:
-- DOM, because they're genuinely expensive. We have a dedicated DOM caching section in [ui.md](./ui.md).
-- truly expensive computations after real measurements
-- computations with stable input identity, real reuse, bounded cache size
+Recompute instead of caching by default: computing is cheap and ephemeral, whereas manual dependency tracking and cache invalidation rarely stay correct as code evolves (missing one ambient input like a web font load, or one new mutation path, silently serves stale data. See all buggy reactive/incremental systems). Cache only when recomputation is genuinely expensive (e.g. DOM nodes, see [ui.md](./ui.md); I/O; or measured hot computations), and treat any cache as a temporary acceleration structure (like DP) with stable input identity, complete dependency keys, real reuse, and bounded size.
 
-Careful with what counts as the input. It includes stuff the call doesn't pass in, e.g. a web font that finishes loading later, which changes every width you cached for it.
-
-React recommends useMemo and useCallback, but actually, try avoiding them.
+Avoid React's `useMemo` and `useCallback` for speculative perf; use them only for measured hot subtrees or when referential identity is required for correctness (e.g. preventing effect re-subscriptions).
 
 ## Iteration
 
