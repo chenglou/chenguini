@@ -141,10 +141,10 @@ That said, if the old code was faster or handled more cases, find out why before
 A quick iteration & verification loop is important especially for AI now. To that end, we use nuanced TypeScript + linting to essentially monkeypatch the type system into a mostly correct one, while dropping slow checks (e.g. hook rules, even on oxlint) and stylistic engineering theater that distract AI.
 
 Big items that make TypeScript "unsound" or dangerous:
-- `any`
-- `unknown` (although this one we allow, as an ok escape hatch)
-- over/under-cover switch & if statements (aka non-exhaustive pattern matching, in FP theory)
-- dynamism around object fields (e.g. add/remove field, read key as string)
+- `any` (use `unknown` as the sound escape hatch when a value truly needs runtime narrowing)
+- unsound assertions (`as T`, non-null `!`) and unchecked type predicates
+- non-exhaustive or redundant `switch` / conditional branches (over/under-coverage in pattern matching)
+- dynamism around object fields (e.g. add/remove field, unchecked index access, reading keys as raw strings)
 
 We type check with `bun check`, Bun's built-in checker. Since it and oxlint's type-aware mode (whose `oxlint-tsgolint` brings its own TypeScript) cover checking, a project usually doesn't need the `typescript` package at all. If a tool you use still needs TypeScript's programmatic API or `tsserver`, install TypeScript 6 under the `typescript` package name for that tool. TypeScript 7 ships neither.
 
@@ -165,44 +165,48 @@ Concretely, for TS config:
 "noPropertyAccessFromIndexSignature": true, // life-saver
 ```
 
-For linting, we prefer the `oxlint` + `oxlint-tsgolint` npm packages for AI verification loop perf. But the recs below work for eslint too:
+For linting, we use `oxlint` + `oxlint-tsgolint` for AI verification loop perf:
 
 ```jsonc
-"plugins": ["typescript", "oxc", "promise"], // only add plugins whose checks are intentional. Others might be noisy for AI
-"options": {
-  "denyWarnings": true, // keep diagnostics labeled as warnings, but still fail the check
-},
-"prefer-ts-expect-error": "error",
-"no-unnecessary-type-assertion": "error",
-"no-unreachable": "error", // we use this instead of typescript's "allowUnreachableCode" (see tsconfig)
-"@typescript-eslint/no-explicit-any": "error",
-"@typescript-eslint/no-unsafe-assignment": "error",
-"@typescript-eslint/no-unsafe-argument": "error",
-"@typescript-eslint/no-unsafe-call": "error",
-"@typescript-eslint/no-unsafe-return": "error",
-"prefer-promise-reject-errors": "error",
-"promise/no-callback-in-promise": "error",
-"@typescript-eslint/no-unsafe-member-access": "error",
-"@typescript-eslint/prefer-nullish-coalescing": ["error", {
-  "ignorePrimitives": { "boolean": true },
-}],
-"@typescript-eslint/strict-boolean-expressions": ["error", {
-  "allowNullableBoolean": true,
-  "allowString": false, // disable `!myString` and `!myNullableString`
-}],
-"@typescript-eslint/switch-exhaustiveness-check": ["error", {
-  "allowDefaultCaseForExhaustiveSwitch": false,
-  "considerDefaultExhaustiveForUnions": true,
-  "requireDefaultForNonUnion": true,
-}],
-"@typescript-eslint/no-unnecessary-condition": ["error", {
-  "allowConstantLoopConditions": true,
-}],
-"no-unused-expressions": ["error", {
-  "allowTernary": true,
-  "allowShortCircuit": true,
-}],
-// "@typescript-eslint/no-base-to-string": "error", // enabled by default in oxlint. Prevents showing string [object Object]. This also lets us construct IDs from strings, without letting these IDs be subject to string manipulations
+{
+  "plugins": ["typescript", "oxc", "promise"], // only add plugins whose checks are intentional. Others might be noisy for AI
+  "options": {
+    "denyWarnings": true // keep diagnostics labeled as warnings, but still fail the check
+  },
+  "rules": {
+    "typescript/prefer-ts-expect-error": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
+    "no-unreachable": "error", // we use this instead of typescript's "allowUnreachableCode" (see tsconfig)
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/prefer-promise-reject-errors": "error",
+    "promise/no-callback-in-promise": "error",
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/prefer-nullish-coalescing": ["error", {
+      "ignorePrimitives": { "boolean": true }
+    }],
+    "typescript/strict-boolean-expressions": ["error", {
+      "allowNullableBoolean": true,
+      "allowString": false // disable `!myString` (`!myNullableString` is already disabled by default)
+    }],
+    "typescript/switch-exhaustiveness-check": ["error", {
+      "allowDefaultCaseForExhaustiveSwitch": false,
+      "considerDefaultExhaustiveForUnions": true, // allows an explicit `default:` catch-all on unions; set false if every new union member must force an update
+      "requireDefaultForNonUnion": true
+    }],
+    "typescript/no-unnecessary-condition": ["error", {
+      "allowConstantLoopConditions": true
+    }],
+    "no-unused-expressions": ["error", {
+      "allowTernary": true,
+      "allowShortCircuit": true
+    }]
+    // "typescript/no-base-to-string": "error", // enabled by default as a warning in oxlint --type-aware (turned into an error by denyWarnings). Prevents "[object Object]" and blocks accidental String(id) / template coercion on opaque non-string IDs
+  }
+}
 ```
 
 Some of these configs for preventing extra checks (e.g. erroring on checking a value is null when it can't be) are crucial to shrink the codebase back when a feature's cleaned away. See early section for handling nulls for example.

@@ -5,36 +5,36 @@
     "denyWarnings": true // keep diagnostics labeled as warnings, but still fail the check
   },
   "rules": {
-    "prefer-ts-expect-error": "error",
-    "no-unnecessary-type-assertion": "error",
+    "typescript/prefer-ts-expect-error": "error",
+    "typescript/no-unnecessary-type-assertion": "error",
     "no-unreachable": "error", // we use this instead of typescript's "allowUnreachableCode" (see tsconfig)
-    "@typescript-eslint/no-explicit-any": "error",
-    "@typescript-eslint/no-unsafe-assignment": "error",
-    "@typescript-eslint/no-unsafe-argument": "error",
-    "@typescript-eslint/no-unsafe-call": "error",
-    "@typescript-eslint/no-unsafe-return": "error",
-    "prefer-promise-reject-errors": "error",
+    "typescript/no-explicit-any": "error",
+    "typescript/no-unsafe-assignment": "error",
+    "typescript/no-unsafe-argument": "error",
+    "typescript/no-unsafe-call": "error",
+    "typescript/no-unsafe-return": "error",
+    "typescript/prefer-promise-reject-errors": "error",
     "promise/no-callback-in-promise": "error",
-    "@typescript-eslint/no-unsafe-member-access": "error",
-    "@typescript-eslint/prefer-nullish-coalescing": ["error", {
+    "typescript/no-unsafe-member-access": "error",
+    "typescript/prefer-nullish-coalescing": ["error", {
       "ignorePrimitives": { "boolean": true }
     }],
-    "@typescript-eslint/strict-boolean-expressions": ["error", {
+    "typescript/strict-boolean-expressions": ["error", {
       "allowNullableBoolean": true,
-      "allowString": false // disable `!myString` and `!myNullableString`
+      "allowString": false // disable `!myString` (`!myNullableString` is already disabled by default)
     }],
-    "@typescript-eslint/switch-exhaustiveness-check": ["error", {
+    "typescript/switch-exhaustiveness-check": ["error", {
       "allowDefaultCaseForExhaustiveSwitch": false,
-      "considerDefaultExhaustiveForUnions": true,
+      "considerDefaultExhaustiveForUnions": true, // allows an explicit `default:` catch-all on unions; set false if every new union member must force an update
       "requireDefaultForNonUnion": true
     }],
-    "@typescript-eslint/no-unnecessary-condition": ["error", {
+    "typescript/no-unnecessary-condition": ["error", {
       "allowConstantLoopConditions": true
     }],
     "no-unused-expressions": ["error", {
       "allowTernary": true,
       "allowShortCircuit": true
     }]
-    // "@typescript-eslint/no-base-to-string": "error", // enabled by default in oxlint. Prevents showing string [object Object]. This also lets us construct IDs from strings, without letting these IDs be subject to string manipulations
+    // "typescript/no-base-to-string": "error", // enabled by default as a warning in oxlint --type-aware (turned into an error by denyWarnings). Prevents "[object Object]" and blocks accidental String(id) / template coercion on opaque non-string IDs
   }
 }
