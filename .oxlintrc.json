@@ -1,5 +1,5 @@
 {
-  // The full recommendation from docs/engineering.md, Project Setup.
+  // The full recommendation from docs/project-setup.md.
   "plugins": ["typescript", "oxc", "promise"], // only add plugins whose checks are intentional. Others might be noisy for AI
   "options": {
     "denyWarnings": true // keep diagnostics labeled as warnings, but still fail the check

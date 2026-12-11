@@ -4,7 +4,7 @@
 
 First and foremost: **eliminate state**, including tightening state-space cardinality (algebraic data types: sum types over product types, e.g. a tagged union instead of independent `loading`/`error`/`data` fields).
 
-For irreducible state, model data structures and access patterns first. Remodel data when a feature requires it; do NOT incrementally tack fields on for convenience. During quick iterations with unknown access patterns, rough-patch data to unbottleneck hypotheses, then **always** run a final data solidification pass before finishing (unfinished shapes ship and rot). Do NOT optimize for fewer edits; remodeling at the data source lets types guide trivial downstream fixes.
+For irreducible state, model data structures and access patterns first. Remodel data when a feature requires it; do NOT incrementally tack fields on for convenience.
 
 Prefer `type` and union over `interface` and `enum`.
 
@@ -117,127 +117,31 @@ Avoid React's `useMemo` and `useCallback` for speculative perf; use them only fo
 
 ## Workflow
 
-You can, but do not use enough of, small prototypes to validate your ideas. Start with quick, cheap, exploratory ways to gain confidence and/or to cut down on hypothesis space: temporary scaffold, debug helpers, repl. Make estimates and refine them through these quick iterations. Not enough cheap tries during the process!
+All sections above describe the **target state** of finished code. The phases below describe **how** to move, to reconcile (like React), an existing codebase toward that state. **You should do this proactively within the conversation round**, otherwise the user wouldn't know and might ship your half-finished prototype.
 
-Speaking of estimates: you also underestimate your ability to just directly write the final code, then come back and judge in hindsight. Sometime the devil's in the detail and you should do the full task instead of guesstimating. Action produces information. So your way of estimating works much better if you do a few prototypes or maybe even the final code instead of doubting either way. We've had success blitzing through and producing the final code MVP (ignoring hacks and bugs), gain holistic understanding, then do a second more diligent redo. You should feel free to do that whenever needed. If a decision's blocking you, build all the candidates (unmerged) and we'll compare in hindsight. You might even revise your own estimates after building them. Just don't lose the plot!
+Scale process to stakes: keep genuinely local tweaks (styling, copy, isolated UI experiments) fast and in-place; run the full loop for shared data models, persistence, concurrency, and multi-file core logic. If a seemingly "1-line fix" forces a new flag, fallback check, special-case branch, or workaround shim, it is not a local tweak: trace upstream and recompile the affected slice from scratch as if the new requirement existed on day one.
 
-Put a long-running job's limits in its script, e.g. a timeout, a memory cap, and child processes that die with it (we've had orphaned children eat 40+ GB each!). When you launch long-running task, unless the task's scope and structure is certain (e.g. known tasks, repeated tasks, etc.), you should be checking back more often than you think. For example, for a training run, don't just launch and check every 30m. Check every other minute if you have to, for blowups and others, then do back offs when you're more certain that the task won't drift.
+### 1. Falsify First
 
-When a change makes passing tests fail, don't just go "regression bad!". First check whether those tests passed for the right reason. Some pass by accident (e.g. two bugs cancelling out), or the test itself is wrong. Also weight pass rates by real usage. 99.8% sounds great until you notice it's mostly trivial cases. And don't let one-off bug repros pile up. Every now and then, fold them into general or generated cases.
+Instead of speculating or guesstimating, verify ground truth against the real source, `git log`, real usage, DB, or wire (never guess schemas or fabricate why something exists).
 
-### Exploration
+**Question whether the feature or requirement can be deleted or simplified away before building it**.
 
-Exploratory work works better without overdosing subagents with context. Careful when setting overly concrete goals. Careful also not to have subagents over-critique details. Ideas start fragile and sometime wrong; they then pivot and pivot until the original problem isn't necessarily solved, but rendered unimportant compared to the new idea's value props. If you're handling exploratory tasks, do NOT give up early and view experiments too much in the scope of present day. Prevent subagents from prematurely reducing entropy through petty adversarial critiques. But if you feel we're drifting off to the deep end and confusing ourselves, then validate the general architecture first (again, through quick prototypes). Some early critiques are fine, and sometime crucial and dovetail with rapid iteration & cutting down bad exploration space; for example, concretely actionable/verifiable critiques, falsifiable hypotheses (as opposed to "this'll usually not work" which is sometime just cynicism and are "not even wrong", per Wolfgang Pauli). For actual correctness, early counterexamples obviously help, but those refutations, during explorations, should serve more as spawn new ideas and scope changes/pivots rather than invalidating the exploration.
+### 2. Explore (Divergent)
 
-When you write down a dead end, also write down how hard it was tried. A quick attempt nobody checked doesn't prove much, and someone might want to reopen it later.
+Action produces information. Instead of providing statements or guesstimating (code's behavior, perf claim, etc.), aggressively probe and build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, a scratch HTML page, repl, quick temp worktree, sandbox, or even stripped-down distributed machines. The absolute size of the prototype matters less than its relative size compared to the project/task). Cut corners, skip any or all guidelines from the above engineering guides, to **invalidate** or **validate** the statement.
 
-## Refactors
+- Skip throwaway prototyping on familiar, well-understood implementation work (go straight to 1 clean pass).
+- When a hard architectural decision blocks you, build 2-3 independent candidates from the problem statement (not a pre-baked blueprint) and compare them side by side in hindsight.
+- Protect fragile early ideas: ideas start incomplete and pivot until the original framing matters less than the new value prop. Do NOT abort an exploratory direction on vague objections ("probably won't work", "feels messy"); test it with a concrete, falsifiable counterexample, and use failures to pivot the idea or scope rather than killing it on first friction.
+- If exploration drifts or debate loops without new empirical data, stop talking and validate the general architecture with a quick prototype.
+- Never merge or incrementally patch a hacky prototype into production. Redo cleanly from scratch once the approach is proven; delete immediately if the win is near zero. When recording a dead end, note how hard it was tried so future work knows whether it is worth reopening.
 
-Traditional refactors minimize diff size out of archaic concerns like typing speed. Under AI, treat code like IR/assembly and compile fresh: do the full, deep change holistically as if the desired feature were written from scratch, without superficial incrementalism or glue code bridging legacy shapes (unless that legacy code is still running in production).
+### 3. Implement & Verify (Convergent)
 
-That said, if the old code was faster or handled more cases, find out why before replacing it. Maybe it did something right you should snatch back.
-
-## Project Setup
-
-A quick iteration & verification loop is important especially for AI now. To that end, we use nuanced TypeScript + linting to essentially monkeypatch the type system into a mostly correct one, while dropping slow checks (e.g. hook rules, even on oxlint) and stylistic engineering theater that distract AI.
-
-Big items that make TypeScript "unsound" or dangerous:
-- `any` (use `unknown` as the sound escape hatch when a value truly needs runtime narrowing)
-- unsound assertions (`as T`, non-null `!`) and unchecked type predicates
-- non-exhaustive or redundant `switch` / conditional branches (over/under-coverage in pattern matching)
-- dynamism around object fields (e.g. add/remove field, unchecked index access, reading keys as raw strings)
-
-We type check with `bun check`, Bun's built-in checker. Since it and oxlint's type-aware mode (whose `oxlint-tsgolint` brings its own TypeScript) cover checking, a project usually doesn't need the `typescript` package at all. If a tool you use still needs TypeScript's programmatic API or `tsserver`, install TypeScript 6 under the `typescript` package name for that tool. TypeScript 7 ships neither.
-
-When `package.json` has a `check` script, a bare `bun check` runs that script instead. So inside the script itself, call `bun check --no-script`, or the script calls itself.
-
-Concretely, for TS config:
-
-```jsonc
-"strict": true,
-"noUncheckedIndexedAccess": true,
-"noImplicitReturns": true,
-"noImplicitOverride": true,
-"noUnusedLocals": true,
-"noUnusedParameters": true,
-"exactOptionalPropertyTypes": true,
-"allowUnreachableCode": true, // we allow this because our editor settings use "source.fixAll", which fixes everything on save. But then temporarily dead code gets removed during iteration, which sucks. So we replace this with oxlint's "no-unreachable" rule, which isn't auto-fixed
-"noFallthroughCasesInSwitch": true,
-"noPropertyAccessFromIndexSignature": true, // life-saver
-```
-
-For linting, we use `oxlint` + `oxlint-tsgolint` for AI verification loop perf:
-
-```jsonc
-{
-  "plugins": ["typescript", "oxc", "promise"], // only add plugins whose checks are intentional. Others might be noisy for AI
-  "options": {
-    "denyWarnings": true // keep diagnostics labeled as warnings, but still fail the check
-  },
-  "rules": {
-    "typescript/prefer-ts-expect-error": "error",
-    "typescript/no-unnecessary-type-assertion": "error",
-    "no-unreachable": "error", // we use this instead of typescript's "allowUnreachableCode" (see tsconfig)
-    "typescript/no-explicit-any": "error",
-    "typescript/no-unsafe-assignment": "error",
-    "typescript/no-unsafe-argument": "error",
-    "typescript/no-unsafe-call": "error",
-    "typescript/no-unsafe-return": "error",
-    "typescript/prefer-promise-reject-errors": "error",
-    "promise/no-callback-in-promise": "error",
-    "typescript/no-unsafe-member-access": "error",
-    "typescript/prefer-nullish-coalescing": ["error", {
-      "ignorePrimitives": { "boolean": true }
-    }],
-    "typescript/strict-boolean-expressions": ["error", {
-      "allowNullableBoolean": true,
-      "allowString": false // disable `!myString` (`!myNullableString` is already disabled by default)
-    }],
-    "typescript/switch-exhaustiveness-check": ["error", {
-      "allowDefaultCaseForExhaustiveSwitch": false,
-      "considerDefaultExhaustiveForUnions": true, // allows an explicit `default:` catch-all on unions; set false if every new union member must force an update
-      "requireDefaultForNonUnion": true
-    }],
-    "typescript/no-unnecessary-condition": ["error", {
-      "allowConstantLoopConditions": true
-    }],
-    "no-unused-expressions": ["error", {
-      "allowTernary": true,
-      "allowShortCircuit": true
-    }]
-    // "typescript/no-base-to-string": "error", // enabled by default as a warning in oxlint --type-aware (turned into an error by denyWarnings). Prevents "[object Object]" and blocks accidental String(id) / template coercion on opaque non-string IDs
-  }
-}
-```
-
-Some of these configs for preventing extra checks (e.g. erroring on checking a value is null when it can't be) are crucial to shrink the codebase back when a feature's cleaned away. See early section for handling nulls for example.
-
-Recommended alias in package.json as e.g.:
-
-```jsonc
-"scripts": {
-  "check": "bun check --no-script && oxlint --type-aware yourSourceFolder && knip",
-}
-```
-
-Use Knip to find unused files, exports, types, dependencies, and binaries. The config's straightforward, with one nuance below:
-
-```ts
-// knip.config.ts
-import type { KnipConfig } from 'knip'
-
-// Test files are in `ignore` so their imports don't count as "usage", flagging exports used only by test files as unused.
-// Tradeoff: dead code & exports within test files won't be detected. See: https://github.com/webpro-nl/knip/issues/1374. This is acceptable
-const config: KnipConfig = {
-  entry: ['src/client.ts', 'scripts/**/*.ts'],
-  ignore: [
-    '**/*.test.ts', // Exclude tests so their imports don't count as "usage"
-  ],
-  // slightly confusing config. We detect dead code just fine
-  // this one's just to silence exported types and values that aren't used elsewhere but that are still used within their file
-  // yelling on unnecessary exports is a bit noisy so we turn it off
-  ignoreExportsUsedInFile: true,
-}
-
-export default config
-```
+- **Reconcile holistically (compile fresh):** treat code like IR/assembly rather than minimizing diff size. When editing existing code, trace upstream and downstream to lift validation, shared setup, structured parsing, or bug fixes to the source so the whole path satisfies the target state above instead of bolting on local patches or legacy glue (unless legacy code is still running in production). During rapid iterations with unknown access patterns, rough-patching is fine only if you run a solidification pass before finishing (unfinished shapes ship and rot). Before replacing old code, check if it was faster or handled more edge cases so you snatch back what it got right.
+- **Verify the real integrated runtime:** typechecks verify types, not time, wiring, or rendered UI. Exercise the real lifecycle, teardown, and callbacks under test (never mock the callback under test); verify rendered UI/DOM behavior and test shell commands before handing them to the user.
+- **Verify failing tests:** when a change breaks passing tests, inspect whether they passed by accident (two bugs cancelling out) or are themselves wrong before assuming a regression. Weight pass rates by real usage (99.8% sounds great until you notice it's mostly trivial cases), and periodically fold one-off bug repros into general or generated tests.
+- **Run 1 fresh adversarial review:** review non-trivial diffs with a clean-slate reviewer hunting real bugs, races, broken invariants, and simpler whole-architecture pivots (ignore style nits; cap at 1 round unless a major rewrite occurs). If an estimate blows up >3x on contact with code, pause and rethink the architecture instead of grinding audit rounds.
+- **Shrink entropy (check net LOC):** on refactors and review fixes, challenge additive band-aids and check net LOC. Delete overlapping state handles and guesswork rather than layering guards on top. Measure before adding or deleting perf code (Chesterton's fence).
+- **Guard long-running jobs:** put hard limits directly in job scripts (timeout, memory cap, and child-process cleanup, since orphaned children can eat 40+ GB). Check back frequently at first (e.g. every other minute on an unfamiliar training run), then back off once stable.
