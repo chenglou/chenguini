@@ -117,31 +117,27 @@ Avoid React's `useMemo` and `useCallback` for speculative perf; use them only fo
 
 ## Workflow
 
-All sections above describe the **target state** of finished code. The phases below describe **how** to move, to reconcile (like React), an existing codebase toward that state. **You should do this proactively within the conversation round**, otherwise the user wouldn't know and might ship your half-finished prototype.
+All sections above describe the **target state** of finished code. The phases below describe **how** to reconcile (like React) an existing codebase toward that state. **You should do this proactively within the conversation round**, otherwise the user wouldn't know and might ship your half-finished prototype.
 
-Scale process to stakes: keep genuinely local tweaks (styling, copy, isolated UI experiments) fast and in-place; run the full loop for shared data models, persistence, concurrency, and multi-file core logic. If a seemingly "1-line fix" forces a new flag, fallback check, special-case branch, or workaround shim, it is not a local tweak: trace upstream and recompile the affected slice from scratch as if the new requirement existed on day one.
+You should act as a neural compiler, that rewrites the codebase idempotently from scratch at every feature change. The fact that you incrementally change data and control flow is just a cheap efficient approximation of this using the existing project state. When making a small change, consider whether it'd have been this particular change if you rewrote the project from scratch. Concretely, for the edited code, look at callers and callees and re-familiarize yourself with the dependents & dependees, then apply our Data Modeling, Control Flow and Caching sections. If the edit you made wouldn't have been done so in a fresh project, then your edit should be considered legacy and redone.
 
-### 1. Falsify First
+### 0. Eliminate
 
-Instead of speculating or guesstimating, verify ground truth against the real source, `git log`, real usage, DB, or wire (never guess schemas or fabricate why something exists).
+**Question whether the feature or requirement can be deleted or unified/simplified before building it.**
 
-**Question whether the feature or requirement can be deleted or simplified away before building it**.
+### 1. Explore (Divergent)
 
-### 2. Explore (Divergent)
+Whenever you or user makes an assumption, instead of guessing and replying (code behavior, UI feel, perf claim, or genuine unknowns), aggressively build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, scratch HTML page, repl, temp worktree, sandbox, or stripped-down distributed rig; relative size matters, not absolute size). Cut corners and ignore production guidelines to **quickly validate or invalidate** the hypothesis (Chesterton's fence).
 
-Action produces information. Instead of providing statements or guesstimating (code's behavior, perf claim, etc.), aggressively probe and build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, a scratch HTML page, repl, quick temp worktree, sandbox, or even stripped-down distributed machines. The absolute size of the prototype matters less than its relative size compared to the project/task). Cut corners, skip any or all guidelines from the above engineering guides, to **invalidate** or **validate** the statement.
+- When blocked on an architectural choice, build independent candidates and compare in hindsight.
+- Protect fragile early ideas: do NOT abort on vague objections ("probably won't work", "feels messy"). Test with concrete, falsifiable counterexamples and pivot on implementation failures (do NOT pivot on user goal ofc); if debate loops without new data, stop talking and run a prototype.
+- Never merge or patch a hacky prototype into production. Redo cleanly within the round once proven, or discard if the win is near zero; note dead ends with how hard they were tried.
+- Skip prototyping on familiar, well-understood work.
 
-- Skip throwaway prototyping on familiar, well-understood implementation work (go straight to 1 clean pass).
-- When a hard architectural decision blocks you, build 2-3 independent candidates from the problem statement (not a pre-baked blueprint) and compare them side by side in hindsight.
-- Protect fragile early ideas: ideas start incomplete and pivot until the original framing matters less than the new value prop. Do NOT abort an exploratory direction on vague objections ("probably won't work", "feels messy"); test it with a concrete, falsifiable counterexample, and use failures to pivot the idea or scope rather than killing it on first friction.
-- If exploration drifts or debate loops without new empirical data, stop talking and validate the general architecture with a quick prototype.
-- Never merge or incrementally patch a hacky prototype into production. Redo cleanly from scratch once the approach is proven; delete immediately if the win is near zero. When recording a dead end, note how hard it was tried so future work knows whether it is worth reopening.
+### 2. Implement & Verify (Convergent)
 
-### 3. Implement & Verify (Convergent)
+- **Verify the real integrated runtime:** typechecks, temp tests, integration, etc. before handing them back
+- **Run fresh adversarial reviews:** hunt real bugs, races, broken invariants, and simpler architectures (ignore review nits). Pivot here still if necessary
+- **Shrink entropy:** before handing off, run a final pass against the engineering guidelines above
 
-- **Reconcile holistically (compile fresh):** treat code like IR/assembly rather than minimizing diff size. When editing existing code, trace upstream and downstream to lift validation, shared setup, structured parsing, or bug fixes to the source so the whole path satisfies the target state above instead of bolting on local patches or legacy glue (unless legacy code is still running in production). During rapid iterations with unknown access patterns, rough-patching is fine only if you run a solidification pass before finishing (unfinished shapes ship and rot). Before replacing old code, check if it was faster or handled more edge cases so you snatch back what it got right.
-- **Verify the real integrated runtime:** typechecks verify types, not time, wiring, or rendered UI. Exercise the real lifecycle, teardown, and callbacks under test (never mock the callback under test); verify rendered UI/DOM behavior and test shell commands before handing them to the user.
-- **Verify failing tests:** when a change breaks passing tests, inspect whether they passed by accident (two bugs cancelling out) or are themselves wrong before assuming a regression. Weight pass rates by real usage (99.8% sounds great until you notice it's mostly trivial cases), and periodically fold one-off bug repros into general or generated tests.
-- **Run 1 fresh adversarial review:** review non-trivial diffs with a clean-slate reviewer hunting real bugs, races, broken invariants, and simpler whole-architecture pivots (ignore style nits; cap at 1 round unless a major rewrite occurs). If an estimate blows up >3x on contact with code, pause and rethink the architecture instead of grinding audit rounds.
-- **Shrink entropy (check net LOC):** on refactors and review fixes, challenge additive band-aids and check net LOC. Delete overlapping state handles and guesswork rather than layering guards on top. Measure before adding or deleting perf code (Chesterton's fence).
-- **Guard long-running jobs:** put hard limits directly in job scripts (timeout, memory cap, and child-process cleanup, since orphaned children can eat 40+ GB). Check back frequently at first (e.g. every other minute on an unfamiliar training run), then back off once stable.
+The explore & implement cycle, iterate them until near fixed point but ignore nits
