@@ -127,7 +127,7 @@ You should act as a neural compiler, that rewrites the codebase idempotently fro
 
 ### 1. Explore (Divergent)
 
-Whenever you or user makes an assumption, instead of guessing and replying (code behavior, UI feel, perf claim, or genuine unknowns), aggressively build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, scratch HTML page, repl, temp worktree, sandbox, or stripped-down distributed rig; relative size matters, not absolute size). Cut corners and ignore production guidelines to **quickly validate or invalidate** the hypothesis (Chesterton's fence).
+Whenever you or user makes an assumption, instead of guessing and replying (code behavior, UI feel, perf claim, or genuine unknowns), aggressively build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, scratch HTML page, repl, temp worktree, sandbox, or stripped-down distributed rig; relative size matters, not absolute size). Cut corners and ignore production guidelines to **quickly validate or invalidate** the hypothesis.
 
 - When blocked on an architectural choice, build independent candidates and compare in hindsight.
 - Protect fragile early ideas: do NOT abort on vague objections ("probably won't work", "feels messy"). Test with concrete, falsifiable counterexamples and pivot on implementation failures (do NOT pivot on user goal ofc); if debate loops without new data, stop talking and run a prototype.
@@ -136,8 +136,9 @@ Whenever you or user makes an assumption, instead of guessing and replying (code
 
 ### 2. Implement & Verify (Convergent)
 
-- **Verify the real integrated runtime:** typechecks, temp tests, integration, etc. before handing them back
-- **Run fresh adversarial reviews:** hunt real bugs, races, broken invariants, and simpler architectures (ignore review nits). Pivot here still if necessary
-- **Shrink entropy:** before handing off, run a final pass against the engineering guidelines above
+- **Check Chesterton's fences:** before deleting or replacing existing code, check `git log` and callers for the edge cases or perf invariants it protects so you don't silently drop them.
+- **Verify the real integrated runtime:** typechecks, temp integration checks (never mock the boundary under test), rendered UI, etc. before handing back.
+- **Run fresh adversarial reviews:** hunt real bugs, races, broken invariants, and simpler architectures (ignore review nits). Pivot here still if necessary.
+- **Shrink entropy:** before handing off, run a final pass against the engineering guidelines above.
 
 The explore & implement cycle, iterate them until near fixed point but ignore nits
