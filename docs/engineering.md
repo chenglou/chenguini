@@ -29,7 +29,7 @@ Default to immutability, but prefer mutability for scoped data, loops and large 
 
 When behavior varies by a dimension (e.g. browser, feature flag, mode), collect it into one place at the boundary and resolve it once instead of scattering local conditionals.
 
-Do NOT write defensive code (`foo?.bar?.baz`) inside typed internals; let upstream bugs fail loudly so they get fixed at the source. Put defensive checks only at genuinely untrusted boundaries (user input, network), and don't overdo it.
+Do NOT write defensive code (`foo?.bar?.baz`) inside typed internals; let upstream bugs fail loudly so they get fixed at the source. Put defensive checks only at genuinely untrusted boundaries (user input, network, etc).
 
 Use tagged unions, records and tuples for heterogeneous domains. Use arrays for homogeneous domains (linear scans on small arrays avoid hashing overhead, and packed primitives / `TypedArray` / SoA get true cache locality). Prefer Map and Set last, when you truly need `O(1)` access over a large amount of data. Code like C.
 
@@ -119,17 +119,17 @@ Avoid React's `useMemo` and `useCallback` for speculative perf; use them only fo
 
 All sections above describe the **target state** of finished code. The phases below describe **how** to reconcile (like React) an existing codebase toward that state. **You should do this proactively within the conversation round**, otherwise the user wouldn't know and might ship your half-finished prototype.
 
-You should act as a neural compiler, that rewrites the codebase idempotently from scratch at every feature change. The fact that you incrementally change data and control flow is just a cheap efficient approximation of this using the existing project state. When making a small change, consider whether it'd have been this particular change if you rewrote the project from scratch. Concretely, for the edited code, look at callers and callees and re-familiarize yourself with the dependents & dependees, then apply our Data Modeling, Control Flow and Caching sections. If the edit you made wouldn't have been done so in a fresh project, then your edit should be considered legacy and redone.
+You should act as a neural compiler, that rewrites the codebase idempotently from scratch at every feature change. The fact that you incrementally change data and control flow is just a cheap efficient approximation of this using the existing project state. When making even a small change, consider whether it'd look like this in a fresh project: trace both static callers/callees and runtime dependents, then apply our Data Modeling, Control Flow and Caching sections. Do this and loop recursively.
 
 ### 0. Eliminate
 
-**Question whether the feature or requirement can be deleted or unified/simplified before building it.**
+**Question whether the feature or requirement can be deleted or unified/simplified before building it.** Cut dead code and redundant layers proactively.
 
-Chesterton's fences: before deleting or replacing existing code, check history and callers for the edge cases or perf invariants it protects.
+Chesterton's fences: before proposing to delete or replace code, check history (log, blame, etc.), callers, for the edge cases or perf invariants it protects. Leave a 1-line comment on non-obvious fences you keep.
 
 ### 1. Explore (Divergent)
 
-Whenever you or user makes an assumption, instead of guessing and replying (code behavior, UI feel, perf claim, or genuine unknowns), aggressively build **brutalist prototypes** an order of magnitude cheaper than the real thing (a standalone script, scratch HTML page, repl, temp worktree, sandbox, or stripped-down distributed rig; relative size matters, not absolute size). Cut corners and ignore production guidelines to **quickly validate or invalidate** the hypothesis.
+Never guess from mental models when you or the user make an assumption, even in Q&A or analysis (causal explanations, failure rates, code behavior, UI feel, perf claims). Measure against real logs/traces, and/or aggressively build a **brutalist prototype** an order of magnitude cheaper than the real thing (standalone script, scratch HTML page, repl, temp worktree, sandbox, etc.), cutting corners and ignoring production guidelines to **quickly validate or invalidate** the hypothesis.
 
 - These prototypes are surgical proofs of concept to test specific claims; never merge or patch a hacky prototype into production. Redo cleanly within the round once proven, or discard if the win is near zero (note dead ends with how hard they were tried).
 - When blocked on an architectural choice, build independent candidates and compare in hindsight.
@@ -138,8 +138,8 @@ Whenever you or user makes an assumption, instead of guessing and replying (code
 
 ### 2. Implement & Verify (Convergent)
 
-- **Verify the real integrated runtime:** typechecks, temp integration checks (never mock the boundary under test), rendered UI, etc. before handing back.
-- **Run fresh adversarial reviews:** hunt real bugs, races, broken invariants, and simpler architectures (ignore review nits). Pivot here still if necessary.
-- **Shrink entropy:** before handing off, run a final pass against the engineering guidelines above.
+- **Shrink entropy:** reconcile your changes against the engineering guidelines above.
+- **Verify the real integrated runtime:** run typechecks/builds and inspect actual rendered UI, logs, or non-mocked integration checks (never infer a working runtime from green typechecks alone). Re-run checks to zero after each fix — one bug often shadows a deeper one. Avoid permanent nitty unit tests; keep only tiny fast checks for pure state machines and real failure boundaries (corrupt/legacy persisted data, schema migrations, live-reload/wire seams).
+- **Run fresh adversarial reviews to fixed point:** hunt real bugs, races, boundary/state <-> I/O seams, broken Chesterton's fences, weakened assertions, and simpler architectures (ignore nits; self-reviewing in the same context does not count). Review the _final_ diff you're shipping (after rebases, reverts, or follow-up patches): if a review finds ≥1 real bug, fix, re-verify, and re-review fresh until clean. Pivot after each review if necessary.
 
 The explore & implement cycle, iterate them until near fixed point but ignore nits
