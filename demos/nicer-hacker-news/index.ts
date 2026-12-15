@@ -141,7 +141,7 @@ function rowNaturalHeight(row: RowData) {
 }
 
 // cache lifetime: same as data
-const domCache = new Map<number, {user: HTMLDivElement; comment: HTMLDivElement; layoutWidth: number}>()
+const domCache = new Map<number, {user: HTMLDivElement; userText: HTMLDivElement; comment: HTMLDivElement; layoutWidth: number}>()
 
 const data: RowData[] = []; {
   for (let i = 0; i < thread.comments.length; i++) {
@@ -551,7 +551,7 @@ function render() {
         comment.style.paddingRight = '0'
         comment.appendChild(renderHNCommentLayout(row.commentLayout!))
 
-        cached = {user, comment, layoutWidth: row.commentWidthMeasured}
+        cached = {user, userText, comment, layoutWidth: row.commentWidthMeasured}
         domCache.set(rowGeometry.rowIndex, cached)
       } else if (cached.layoutWidth !== row.commentWidthMeasured) {
         cached.comment.replaceChildren(renderHNCommentLayout(row.commentLayout!))
@@ -595,7 +595,7 @@ function render() {
       user.style.backgroundColor = st.inputs.pointerState !== 'up' && pointer.on === 'gutter' && rowGeometry.rowIndex === pointer.ancestor ? emphasis : emphasisNone
       user.style.opacity = String(rowGeometry.userRect.height / userHeightNatural) // bar fades toward 0 when squashed
 
-      const userText = user.children[0] as HTMLElement
+      const userText = cached.userText
       // we don't wanna see user text clipped by its banner. Fade out text earlier
       // 0 at row.height = userHeightNatural, 1 at row.height = rowHeightNaturalMin // desmos.com/calculator/2ko93dpxok
       userText.style.opacity = String((row.height - userHeightNatural) / (rowHeightNaturalMin - userHeightNatural))
@@ -713,7 +713,7 @@ function render() {
         if (selCached != null) {
           let lastText: Node = selCached.comment; while (lastText.lastChild) lastText = lastText.lastChild
           st.selection.endNode = lastText
-          st.selection.endOffset = (lastText as Text).length
+          st.selection.endOffset = lastText instanceof Text ? lastText.length : lastText.childNodes.length
           st.selection.endTextOffset = commentTextLength(data[st.selection.row]!.commentLayout!)
         }
       }
@@ -724,10 +724,10 @@ function render() {
   cursor: { // determine cursor icon; add link clicking
     if (pointer.on === 'row') {
       const elementPointed = document.elementFromPoint(st.inputs.pointerXY.pageX, st.inputs.pointerXY.pageY)
-      if (elementPointed != null /* still nullable from e.g. out-of-bound values */ && elementPointed.tagName === 'A') {
+      if (elementPointed instanceof HTMLAnchorElement) {
         cursor = 'pointer'
         if (st.inputs.clicked && st.pointerDownTarget === elementPointed) { // pointer down-ed & up-ed on the same target
-          window.open((elementPointed as HTMLAnchorElement).href, '_blank') // TODO: support other click methods
+          window.open(elementPointed.href, '_blank') // TODO: support other click methods
         } else if (st.inputs.pointerState === 'firstDown') pointerDownTargetNext = elementPointed
         break cursor
       }

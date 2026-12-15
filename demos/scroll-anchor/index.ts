@@ -64,9 +64,9 @@ function makeInitialItems() {
 
 // cache lifetime: same as data
 const domCache = {
-  container: document.getElementById('container')! as HTMLDivElement,
-  spacer: document.getElementById('spacer')! as HTMLDivElement,
-  info: document.getElementById('info')! as HTMLDivElement,
+  container: document.getElementById('container')!,
+  spacer: document.getElementById('spacer')!,
+  info: document.getElementById('info')!,
   nodes: new Map<string, HTMLDivElement>(), // items + headers, JIT created
 }
 

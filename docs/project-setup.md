@@ -36,8 +36,16 @@ For linting, we use `oxlint` + `oxlint-tsgolint` for AI verification loop perf:
     "denyWarnings": true // keep diagnostics labeled as warnings, but still fail the check
   },
   "rules": {
-    "typescript/prefer-ts-expect-error": "error",
+    "typescript/ban-ts-comment": ["error", {
+      "ts-expect-error": true,
+      "ts-ignore": true,
+      "ts-nocheck": true
+    }],
+    "typescript/no-unsafe-type-assertion": "error",
     "typescript/no-unnecessary-type-assertion": "error",
+    "no-eval": "error",
+    "typescript/no-implied-eval": "error",
+    "no-new-func": "error",
     "no-unreachable": "error", // we use this instead of typescript's "allowUnreachableCode" (see tsconfig)
     "typescript/no-explicit-any": "error",
     "typescript/no-unsafe-assignment": "error",

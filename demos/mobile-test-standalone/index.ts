@@ -145,6 +145,7 @@ type NodeData = {
   sizeY: Spring
   rotation: Spring
   node: HTMLDivElement
+  img: HTMLImageElement
 }
 
 type RowData = {
@@ -214,7 +215,7 @@ function initData() {
       node.style.backgroundImage = 'url(' + jobImageUrl(job, j) + ')'
       const img = document.createElement('img')
       node.append(img)
-      nodes.push({ x: spring(NaN), y: spring(NaN), sizeY: spring(NaN), rotation: spring(0), node: node })
+      nodes.push({ x: spring(NaN), y: spring(NaN), sizeY: spring(NaN), rotation: spring(0), node: node, img: img })
     }
 
     data.push({
@@ -652,7 +653,7 @@ function render(now: number) {
     } else if (header.parentNode != null) container.removeChild(header)
 
     for (let j = 0; j < d.nodes.length; j++) {
-      const nd = d.nodes[j]!, node = nd.node, img = node.children[0] as HTMLImageElement, sx = nd.sizeY.pos * d.ar
+      const nd = d.nodes[j]!, node = nd.node, img = nd.img, sx = nd.sizeY.pos * d.ar
       if (overlapInclusive(nd.x.pos, nd.y.pos - newAdjustedScrollTop, sx, nd.sizeY.pos, occX, occY, occSX, occSY)) {
         node.style.width = sx + 'px'; node.style.height = nd.sizeY.pos + 'px'
         node.style.transform = 'translate3d(' + nd.x.pos + 'px,' + nd.y.pos + 'px,0) rotate(' + nd.rotation.pos + 'deg)'

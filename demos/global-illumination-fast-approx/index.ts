@@ -304,7 +304,8 @@ function magicSetup(canvas: HTMLCanvasElement) {
   }
 }
 
-const canvas = document.getElementById('canvas') as HTMLCanvasElement
+const canvas = document.getElementById('canvas')
+if (!(canvas instanceof HTMLCanvasElement)) throw new Error('Missing #canvas')
 const renderer = magicSetup(canvas)
 const grid = document.getElementById('grid')!
 const thumbs: HTMLImageElement[] = []

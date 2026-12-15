@@ -308,7 +308,7 @@ const dummyPlaceholder = document.createElement('div')
 dummyPlaceholder.style.position = 'absolute'
 dummyPlaceholder.style.width = '1px' // make it tiny in case it affects compositing... sigh lamport.azurewebsites.net/pubs/future-of-computing.pdf
 document.body.append(dummyPlaceholder)
-const domCache = new Map<string, HTMLDivElement>() // cache lifetime: on visibility
+const domCache = new Map<string, {node: HTMLDivElement; img: HTMLImageElement; prompt: HTMLElement}>() // cache lifetime: on visibility
 type PromptDOMStructure = {
   selectionSourceNode: HTMLSpanElement
   lineNodes: HTMLSpanElement[]
@@ -607,19 +607,20 @@ function render(now: number) {
       boxX <= newWindowSizeX &&
       boxX + boxSizeX >= 0
     ) { // disregard shadow & scaling for now; browserUIMaxSizeBottom and browserUIMaxSizeTop are safe bigger values anyway
-      let node = domCache.get(d.id)
-      if (node == null) { // JIT DOM node creation: first time this box is visible
+      let cached = domCache.get(d.id)
+      if (cached == null) { // JIT DOM node creation: first time this box is visible
         // upon zooming into 1D mode (big image), swapping out an img src for a higher-res one would cause a flash of blank image in certain cases. Instead, we put the low-res image as a background-image on the container, then the high-res image as a real img on top. Hand-rolled double buffering...
-        node = document.createElement('div')
+        const node = document.createElement('div')
         node.className = 'box'
         node.style.backgroundImage = `url(https://cdn.midjourney.com/${d.id}_384_N.webp)` // 128 is the next smallest. Too small for retina screens
         const img = document.createElement('img')
         const promptNode = document.createElement('figcaption')
         promptNode.className = 'prompt'
         node.append(img, promptNode)
-        domCache.set(d.id, node)
+        cached = {node, img, prompt: promptNode}
+        domCache.set(d.id, cached)
       }
-      const img = node.children[0] as HTMLImageElement, prompt = node.children[1] as HTMLElement
+      const {node, img, prompt} = cached
       node.style.width = `${boxSizeX}px`
       node.style.height = `${boxSizeY}px`
       node.style.transform = `translate3d(${boxX}px,${boxY}px,0) scale(${d.scale.pos})` // safari now anti-aliases for hover, but then zoom in janks on big displays...
@@ -661,9 +662,9 @@ function render(now: number) {
       }
       if (node.parentNode == null) document.body.appendChild(node) // if previously absent, add
     } else { // not visible
-      const node = domCache.get(d.id)
-      if (node != null) {
-        if (node.parentNode != null) document.body.removeChild(node)
+      const cached = domCache.get(d.id)
+      if (cached != null) {
+        if (cached.node.parentNode != null) document.body.removeChild(cached.node)
         domCache.delete(d.id)
       }
     }

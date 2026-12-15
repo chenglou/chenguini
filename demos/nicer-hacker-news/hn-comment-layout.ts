@@ -630,7 +630,7 @@ function lastTextNodeIn(node: Node) {
   while (true) {
     const next = walker.nextNode()
     if (next == null) break
-    last = next as Text
+    if (next instanceof Text) last = next
   }
   return last
 }

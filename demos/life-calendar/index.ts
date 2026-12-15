@@ -94,7 +94,7 @@ function render() {
     st.pointer.x = st.events.click.pageX - window.scrollX; st.pointer.y = st.events.click.pageY - window.scrollY
   }
   // input
-  const newCustomDotValue = st.events.input == null ? null : (st.events.input.target as HTMLInputElement).value
+  const newCustomDotValue = st.events.input != null && st.events.input.target instanceof HTMLInputElement ? st.events.input.target.value : null
   // mouseup
   if (st.events.mouseup != null) st.pointerState = 'up'
   // mousemove

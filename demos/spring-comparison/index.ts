@@ -135,7 +135,8 @@ for (let i = 0; i < 3; i++) {
   anaEl.style.transform = `translate(${x - ringSize / 2}px,${y - ringSize / 2}px)`
   document.body.appendChild(anaEl)
 
-  const now = document.timeline.currentTime as number
+  const currentTime = document.timeline.currentTime
+  const now = typeof currentTime === 'number' ? currentTime : performance.now()
   st.pairs.push({
     numX: spring(x), numY: spring(y),
     anaX: aspring(x, x, 0, now), anaY: aspring(y, y, 0, now),

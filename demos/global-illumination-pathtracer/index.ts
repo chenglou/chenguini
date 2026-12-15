@@ -1,7 +1,9 @@
 // thanks Alex Evans
 // oxlint-disable typescript/strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
 
-const canvas = document.getElementById('canvas') as HTMLCanvasElement
+const canvasEl = document.getElementById('canvas')
+if (!(canvasEl instanceof HTMLCanvasElement)) throw new Error('Missing #canvas')
+const canvas = canvasEl
 const gl = canvas.getContext('webgl2')!
 
 // White noise texture + R2 temporal sequence for good distribution
