@@ -319,11 +319,11 @@ sceneItems.forEach(function(item) {
     img.onload = function() {
       images[item.bgImage!] = img
       loadcount--
-      if (loadcount === 0) requestResize()
+      if (loadcount === 0) scheduleRender()
     }
     img.onerror = function() {
       loadcount--
-      if (loadcount === 0) requestResize()
+      if (loadcount === 0) scheduleRender()
     }
     img.src = item.bgImage.slice(4, -1).replace(/['"]/g, '')
   }
@@ -356,7 +356,6 @@ const maxAccumulationFrames = 48
 const settleDelayMs = 80
 let refinementFrames = 0
 let scheduledRaf: number | null = null
-let needsResize = false
 // If this demo starts moving boxes around, keep it true while they move.
 let sceneIsAnimating = false
 let stableAccumulationActive = true
@@ -371,24 +370,14 @@ function scheduleRender() {
   })
 }
 
-function requestResize() {
-  needsResize = true
-  scheduleRender()
-}
-
-function scheduleRefinement() {
-  if (needclear < 0) return
-  refinementFrames = 0
-  scheduleRender()
-}
-
 function updateCursorPosition(x: number, y: number, time: number) {
   if (cursorPosition.x === x && cursorPosition.y === y) return
   cursorPosition.x = x
   cursorPosition.y = y
   lastCursorMoveAt = time
   stableAccumulationActive = false
-  scheduleRefinement()
+  refinementFrames = 0
+  scheduleRender()
 }
 
 window.addEventListener('mousemove', function(event) {
@@ -407,7 +396,6 @@ window.addEventListener('touchend', ontouch)
 window.addEventListener('touchcancel', ontouch)
 window.addEventListener('touchmove', ontouch)
 
-let needclear = -1
 const canvasres = 1.
 
 function redrawMinimap() {
@@ -459,10 +447,9 @@ function redrawMinimap() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
 }
 
-function resizeCanvas() {
-  const devicePixelRatio = canvasres
-  canvas.width = window.innerWidth * devicePixelRatio
-  canvas.height = window.innerHeight * devicePixelRatio
+function resizeCanvas(width: number, height: number) {
+  canvas.width = width
+  canvas.height = height
   canvas.style.width = window.innerWidth + 'px'
   canvas.style.height = window.innerHeight + 'px'
 
@@ -488,15 +475,12 @@ function resizeCanvas() {
   gl.uniform2f(dicanvasSizeLocation, canvas.width, canvas.height)
 
   redrawMinimap()
-  needclear = 1
   stableAccumulationActive = true
   stableSampleCount = 0
   refinementFrames = 0
 }
 
-window.addEventListener('resize', function() {
-  if (loadcount === 0) requestResize()
-}, false)
+window.addEventListener('resize', scheduleRender, false)
 
 // Uniform locations for GI pass
 const canvasSizeLocation = gl.getUniformLocation(prog, 'canvasSize')
@@ -553,23 +537,22 @@ const R2_A1 = 0.7548776662466927 // 1 / plastic constant
 const R2_A2 = 0.5698402909980532 // 1 / plastic constant^2
 
 function animate(now: number) {
-  if (needsResize) {
-    needsResize = false
-    resizeCanvas()
-  }
-  if (needclear < 0) return false
+  if (loadcount > 0) return false
+  const width = Math.max(1, Math.floor(window.innerWidth * canvasres))
+  const height = Math.max(1, Math.floor(window.innerHeight * canvasres))
+  const resized = frameCount === 0 || canvas.width !== width || canvas.height !== height
+  if (resized) resizeCanvas(width, height)
   if (sceneIsAnimating) {
     redrawMinimap()
     lastCursorMoveAt = now
     stableAccumulationActive = false
-    needclear = 1
     refinementFrames = 0
-  }
-  if (!sceneIsAnimating && !stableAccumulationActive && now - lastCursorMoveAt >= settleDelayMs) {
+  } else if (!stableAccumulationActive && now - lastCursorMoveAt >= settleDelayMs) {
     stableAccumulationActive = true
     stableSampleCount = movingHistorySampleCount
     refinementFrames = 0
   }
+  const clear = resized || sceneIsAnimating
   frameCount++
 
   const noiseX = (0.5 + R2_A1 * frameCount) % 1.0
@@ -579,7 +562,7 @@ function animate(now: number) {
   // GI pass
   gl.bindFramebuffer(gl.FRAMEBUFFER, gifbo)
   gl.viewport(0, 0, canvas.width, canvas.height)
-  if (needclear !== 0) gl.clear(gl.COLOR_BUFFER_BIT)
+  if (clear) gl.clear(gl.COLOR_BUFFER_BIT)
   gl.useProgram(prog)
   gl.uniform1f(accumulationAlphaLocation, accumulationAlpha)
   gl.uniform2f(noiseOffsetLocation, noiseX, noiseY)
@@ -599,7 +582,7 @@ function animate(now: number) {
   // GI denoise pass
   gl.bindFramebuffer(gl.FRAMEBUFFER, gidenoisefbo)
   gl.viewport(0, 0, canvas.width, canvas.height)
-  if (needclear !== 0) gl.clear(gl.COLOR_BUFFER_BIT)
+  if (clear) gl.clear(gl.COLOR_BUFFER_BIT)
   gl.useProgram(gidenoiseprog)
   gl.uniform2f(gidenoiseCanvasSizeLocation, canvas.width, canvas.height)
   gl.activeTexture(gl.TEXTURE1)
@@ -611,7 +594,7 @@ function animate(now: number) {
   // Direct illumination pass
   gl.bindFramebuffer(gl.FRAMEBUFFER, difbo)
   gl.viewport(0, 0, canvas.width, canvas.height)
-  if (needclear !== 0) gl.clear(gl.COLOR_BUFFER_BIT)
+  if (clear) gl.clear(gl.COLOR_BUFFER_BIT)
   gl.useProgram(diprog)
   gl.uniform2f(dicursorPositionLocation, cursorPosition.x * canvasres, cursorPosition.y * canvasres)
   gl.activeTexture(gl.TEXTURE2)
@@ -623,7 +606,7 @@ function animate(now: number) {
   // Final composite
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
   gl.viewport(0, 0, canvas.width, canvas.height)
-  if (needclear !== 0) gl.clear(gl.COLOR_BUFFER_BIT)
+  if (clear) gl.clear(gl.COLOR_BUFFER_BIT)
   gl.useProgram(finalcompprog)
   gl.activeTexture(gl.TEXTURE0)
   gl.bindTexture(gl.TEXTURE_2D, ditexture)
@@ -633,11 +616,7 @@ function animate(now: number) {
 
   if (stableAccumulationActive) stableSampleCount += 1
   refinementFrames += 1
-  needclear = 0
   return sceneIsAnimating || !stableAccumulationActive || refinementFrames < maxAccumulationFrames
 }
 
-if (loadcount === 0) {
-  resizeCanvas()
-  scheduleRender()
-}
+if (loadcount === 0) scheduleRender()

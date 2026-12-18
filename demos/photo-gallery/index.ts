@@ -222,12 +222,8 @@ function rectSizeYPos(r: AnimatedRect) {
   return r.sizeY + r.sizeYResidual.pos
 }
 
-function forEachAnimatedRectSpring(r: AnimatedRect, f: (s: Spring) => boolean | void): boolean {
-  let any = f(r.xResidual) === true
-  if (f(r.yResidual) === true) any = true
-  if (f(r.sizeXResidual) === true) any = true
-  if (f(r.sizeYResidual) === true) any = true
-  return any
+function forEachAnimatedRectSpring(r: AnimatedRect, f: (s: Spring) => void) {
+  f(r.xResidual); f(r.yResidual); f(r.sizeXResidual); f(r.sizeYResidual)
 }
 
 function resetAnimatedRectDest(r: AnimatedRect) {
@@ -290,16 +286,26 @@ function createInitialState(windowSizeX: number, windowSizeY: number, scrollY: n
 }
 
 let st: State = createInitialState(readWindowSizeX(), readWindowSizeY(), readScrollY(), true)
-function springForEach(f: (s: Spring) => boolean | void): boolean { // no spring ownership struggle between the spring library above vs consumer; un-inversion of control!
-  let any = false
-  for (let i = 0; i < st.data.length; i++) {
-    const d = st.data[i]!
-    if (forEachAnimatedRectSpring(d.layoutBox, f)) any = true
-    if (forEachAnimatedRectSpring(d.promptBox, f)) any = true
-    if (f(d.scale) === true) any = true
-    if (f(d.fxFactor) === true) any = true
+function springForEach(f: (s: Spring) => void) { // no spring ownership struggle between the spring library above vs consumer; un-inversion of control!
+  for (const d of st.data) {
+    forEachAnimatedRectSpring(d.layoutBox, f)
+    forEachAnimatedRectSpring(d.promptBox, f)
+    f(d.scale); f(d.fxFactor)
   }
-  return any
+}
+
+function stepSprings(steps: number, animationDisabled: boolean): boolean {
+  if (animationDisabled) {
+    springForEach(springGoToEnd)
+    return false
+  }
+  let stillAnimating = false
+  springForEach(s => {
+    for (let i = 0; i < steps; i++) springStep(s)
+    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s) // close enough, done
+    else stillAnimating = true
+  })
+  return stillAnimating
 }
 
 // === events
@@ -585,16 +591,7 @@ function render(now: number) {
   let newAnimatedUntilTime = st.animatedUntilTime ?? now
   const steps = Math.min(300, Math.floor((now - newAnimatedUntilTime) / msPerAnimationStep)) // run x spring steps. Decouple physics simulation from framerate!
   newAnimatedUntilTime += steps * msPerAnimationStep
-  let stillAnimating = false
-  if (animationDisabled) springForEach(springGoToEnd)
-  else stillAnimating = springForEach(s => {
-    for (let i = 0; i < steps; i++) springStep(s)
-    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) {
-      springGoToEnd(s) // close enough, done
-      return false
-    }
-    return true
-  })
+  const stillAnimating = stepSprings(steps, animationDisabled)
 
   // === commit state
   st.events.keydown = st.events.click = st.events.mousemove = null
