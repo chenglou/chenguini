@@ -744,7 +744,7 @@ function render() {
   if (threadView.search.value !== '') {
     canvasContext.fillStyle = 'rgba(0, 0, 0, 0.2)' // dim the whole scroller
     canvasContext.fillRect(containerLeft, scrollerTop, containerWidth, scrollerHeight)
-    const fuzzyQuery = [...threadView.search.value] // oxlint-disable-line typescript/no-misused-spread -- intentional char split for fuzzy search. Example query: he.
+    const fuzzyQuery = Array.from(threadView.search.value) // Example query: he.
       .map(char => regexChars.includes(char) ? '\\' + char : char) // h e \.
       .join('\\S*?') // h\S*?e\S*?\.\S*?
     const fuzzyQueryRegex = new RegExp(fuzzyQuery, 'gi') // case insensitive search too. Why not!

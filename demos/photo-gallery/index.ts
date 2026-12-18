@@ -222,8 +222,12 @@ function rectSizeYPos(r: AnimatedRect) {
   return r.sizeY + r.sizeYResidual.pos
 }
 
-function forEachAnimatedRectSpring(r: AnimatedRect, f: (s: Spring) => void) {
-  f(r.xResidual); f(r.yResidual); f(r.sizeXResidual); f(r.sizeYResidual)
+function forEachAnimatedRectSpring(r: AnimatedRect, f: (s: Spring) => boolean | void): boolean {
+  let any = f(r.xResidual) === true
+  if (f(r.yResidual) === true) any = true
+  if (f(r.sizeXResidual) === true) any = true
+  if (f(r.sizeYResidual) === true) any = true
+  return any
 }
 
 function resetAnimatedRectDest(r: AnimatedRect) {
@@ -286,12 +290,16 @@ function createInitialState(windowSizeX: number, windowSizeY: number, scrollY: n
 }
 
 let st: State = createInitialState(readWindowSizeX(), readWindowSizeY(), readScrollY(), true)
-function springForEach(f: (s: Spring) => void) { // no spring ownership struggle between the spring library above vs consumer; un-inversion of control!
-  for (const d of st.data) {
-    forEachAnimatedRectSpring(d.layoutBox, f)
-    forEachAnimatedRectSpring(d.promptBox, f)
-    f(d.scale); f(d.fxFactor)
+function springForEach(f: (s: Spring) => boolean | void): boolean { // no spring ownership struggle between the spring library above vs consumer; un-inversion of control!
+  let any = false
+  for (let i = 0; i < st.data.length; i++) {
+    const d = st.data[i]!
+    if (forEachAnimatedRectSpring(d.layoutBox, f)) any = true
+    if (forEachAnimatedRectSpring(d.promptBox, f)) any = true
+    if (f(d.scale) === true) any = true
+    if (f(d.fxFactor) === true) any = true
   }
+  return any
 }
 
 // === events
@@ -579,17 +587,18 @@ function render(now: number) {
   newAnimatedUntilTime += steps * msPerAnimationStep
   let stillAnimating = false
   if (animationDisabled) springForEach(springGoToEnd)
-  else {
-    springForEach(s => {
-      for (let i = 0; i < steps; i++) springStep(s)
-      if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s) // close enough, done
-      else stillAnimating = true
-    })
-  }
+  else stillAnimating = springForEach(s => {
+    for (let i = 0; i < steps; i++) springStep(s)
+    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) {
+      springGoToEnd(s) // close enough, done
+      return false
+    }
+    return true
+  })
 
   // === commit state
   st.events.keydown = st.events.click = st.events.mousemove = null
-  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
+  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null
   st.windowSizeX = newWindowSizeX
 
   // === DOM writes
@@ -655,7 +664,7 @@ function render(now: number) {
         node.style.zIndex = String(data.length + 1) // guaranteed above everything
         img.style.display = 'block' // not 'inline' (img's default), which adds whitespace below
         const src = `https://cdn.midjourney.com/${d.id}.webp`
-        if (!stillAnimating && img.src !== src) img.src = src // oxlint-disable-line typescript/no-unnecessary-condition -- load the full res image
+        if (!stillAnimating && img.src !== src) img.src = src // load the full res image
       } else {
         node.style.zIndex = String(i + 1) // simple proper z-index management
         img.style.display = 'none' // hide full res image for perf (yes it makes a difference, even on M1, with Studio Display)

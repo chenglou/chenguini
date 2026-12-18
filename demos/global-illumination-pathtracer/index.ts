@@ -1,5 +1,4 @@
 // thanks Alex Evans
-// oxlint-disable typescript/strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
 
 const canvasEl = document.getElementById('canvas')
 if (!(canvasEl instanceof HTMLCanvasElement)) throw new Error('Missing #canvas')
@@ -45,7 +44,7 @@ const vertexShaderSource = `#version 300 es
 const vertexShader = gl.createShader(gl.VERTEX_SHADER)!
 gl.shaderSource(vertexShader, vertexShaderSource)
 gl.compileShader(vertexShader)
-if (!gl.getShaderParameter(vertexShader, gl.COMPILE_STATUS)) {
+if (gl.getShaderParameter(vertexShader, gl.COMPILE_STATUS) !== true) {
   console.error('Vertex shader failed to compile: \n' + gl.getShaderInfoLog(vertexShader))
 }
 
@@ -72,14 +71,14 @@ function make_fullscreen_program(fragmentShaderSource: string) {
   const fragmentShader = gl.createShader(gl.FRAGMENT_SHADER)!
   gl.shaderSource(fragmentShader, '#version 300 es\n' + fragmentShaderSource)
   gl.compileShader(fragmentShader)
-  if (!gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS)) {
+  if (gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS) !== true) {
     console.error('Fragment shader failed to compile: \n' + gl.getShaderInfoLog(fragmentShader))
   }
   const shaderProgram = gl.createProgram()
   gl.attachShader(shaderProgram, vertexShader)
   gl.attachShader(shaderProgram, fragmentShader)
   gl.linkProgram(shaderProgram)
-  if (!gl.getProgramParameter(shaderProgram, gl.LINK_STATUS)) {
+  if (gl.getProgramParameter(shaderProgram, gl.LINK_STATUS) !== true) {
     console.error('Shader program failed to link: \n' + gl.getProgramInfoLog(shaderProgram))
   }
   gl.useProgram(shaderProgram)
@@ -262,7 +261,7 @@ const prog = make_fullscreen_program(`
 
 // FP16 render targets
 const ext = gl.getExtension('EXT_color_buffer_half_float')
-if (!ext) console.error('EXT_color_buffer_half_float not available')
+if (ext == null) console.error('EXT_color_buffer_half_float not available')
 
 const gifbo = gl.createFramebuffer()
 const gitexture = gl.createTexture()
@@ -320,11 +319,11 @@ sceneItems.forEach(function(item) {
     img.onload = function() {
       images[item.bgImage!] = img
       loadcount--
-      if (loadcount === 0) resizeCanvas()
+      if (loadcount === 0) requestResize()
     }
     img.onerror = function() {
       loadcount--
-      if (loadcount === 0) resizeCanvas()
+      if (loadcount === 0) requestResize()
     }
     img.src = item.bgImage.slice(4, -1).replace(/['"]/g, '')
   }
@@ -357,6 +356,7 @@ const maxAccumulationFrames = 48
 const settleDelayMs = 80
 let refinementFrames = 0
 let scheduledRaf: number | null = null
+let needsResize = false
 // If this demo starts moving boxes around, keep it true while they move.
 let sceneIsAnimating = false
 let stableAccumulationActive = true
@@ -371,18 +371,15 @@ function scheduleRender() {
   })
 }
 
+function requestResize() {
+  needsResize = true
+  scheduleRender()
+}
+
 function scheduleRefinement() {
   if (needclear < 0) return
   refinementFrames = 0
   scheduleRender()
-}
-
-function invalidateScene() {
-  if (needclear < 0) return
-  needclear = 1
-  stableAccumulationActive = true
-  stableSampleCount = 0
-  scheduleRefinement()
 }
 
 function updateCursorPosition(x: number, y: number, time: number) {
@@ -449,8 +446,8 @@ function redrawMinimap() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, minimapBlurFbo)
   gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, minimapBlurTexture, 0)
   for (let mip = 1; mip <= maxMinimapMip; ++mip) {
-    const mipwidth = (minimap.width >> mip) || 1
-    const mipheight = (minimap.height >> mip) || 1
+    const mipwidth = Math.max(1, minimap.width >> mip)
+    const mipheight = Math.max(1, minimap.height >> mip)
     gl.viewport(0, 0, mipwidth, mipheight)
     gl.uniform2f(mipblurCanvasSizeLocation, mipwidth, mipheight)
     gl.uniform1i(mipblurLevelLocation, mip - 1)
@@ -462,13 +459,7 @@ function redrawMinimap() {
   gl.bindFramebuffer(gl.FRAMEBUFFER, null)
 }
 
-function refreshScene() {
-  redrawMinimap()
-  invalidateScene()
-}
-
 function resizeCanvas() {
-  needclear = 1
   const devicePixelRatio = canvasres
   canvas.width = window.innerWidth * devicePixelRatio
   canvas.height = window.innerHeight * devicePixelRatio
@@ -496,10 +487,16 @@ function resizeCanvas() {
   gl.useProgram(diprog)
   gl.uniform2f(dicanvasSizeLocation, canvas.width, canvas.height)
 
-  refreshScene()
+  redrawMinimap()
+  needclear = 1
+  stableAccumulationActive = true
+  stableSampleCount = 0
+  refinementFrames = 0
 }
 
-window.addEventListener('resize', resizeCanvas, false)
+window.addEventListener('resize', function() {
+  if (loadcount === 0) requestResize()
+}, false)
 
 // Uniform locations for GI pass
 const canvasSizeLocation = gl.getUniformLocation(prog, 'canvasSize')
@@ -556,6 +553,10 @@ const R2_A1 = 0.7548776662466927 // 1 / plastic constant
 const R2_A2 = 0.5698402909980532 // 1 / plastic constant^2
 
 function animate(now: number) {
+  if (needsResize) {
+    needsResize = false
+    resizeCanvas()
+  }
   if (needclear < 0) return false
   if (sceneIsAnimating) {
     redrawMinimap()
@@ -636,4 +637,7 @@ function animate(now: number) {
   return sceneIsAnimating || !stableAccumulationActive || refinementFrames < maxAccumulationFrames
 }
 
-if (loadcount === 0) resizeCanvas()
+if (loadcount === 0) {
+  resizeCanvas()
+  scheduleRender()
+}

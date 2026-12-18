@@ -1,5 +1,4 @@
 // thanks Alex Evans
-// oxlint-disable typescript/strict-boolean-expressions -- WebGL getShaderParameter/getProgramParameter return any
 
 type Rect = {
   backgroundColor: string
@@ -63,7 +62,7 @@ function magicSetup(canvas: HTMLCanvasElement) {
   const vertexShader = gl.createShader(gl.VERTEX_SHADER)!
   gl.shaderSource(vertexShader, vertexShaderSource)
   gl.compileShader(vertexShader)
-  if (!gl.getShaderParameter(vertexShader, gl.COMPILE_STATUS)) {
+  if (gl.getShaderParameter(vertexShader, gl.COMPILE_STATUS) !== true) {
     console.error('Vertex shader failed to compile: \n' + gl.getShaderInfoLog(vertexShader))
   }
 
@@ -71,7 +70,7 @@ function magicSetup(canvas: HTMLCanvasElement) {
     const fragmentShader = gl.createShader(gl.FRAGMENT_SHADER)!
     gl.shaderSource(fragmentShader, '#version 300 es\n' + fragmentShaderSource)
     gl.compileShader(fragmentShader)
-    if (!gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS)) {
+    if (gl.getShaderParameter(fragmentShader, gl.COMPILE_STATUS) !== true) {
       console.error('Fragment shader failed to compile: \n' + gl.getShaderInfoLog(fragmentShader))
     }
 
@@ -79,7 +78,7 @@ function magicSetup(canvas: HTMLCanvasElement) {
     gl.attachShader(shaderProgram, vertexShader)
     gl.attachShader(shaderProgram, fragmentShader)
     gl.linkProgram(shaderProgram)
-    if (!gl.getProgramParameter(shaderProgram, gl.LINK_STATUS)) {
+    if (gl.getProgramParameter(shaderProgram, gl.LINK_STATUS) !== true) {
       console.error('Shader program failed to link: \n' + gl.getProgramInfoLog(shaderProgram))
     }
 
@@ -243,8 +242,8 @@ function magicSetup(canvas: HTMLCanvasElement) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, minimapBlurFbo)
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, minimapBlurTexture, 0)
     for (let mip = 1; mip <= maxMinimapMip; ++mip) {
-      const mipWidth = (minimap.width >> mip) || 1
-      const mipHeight = (minimap.height >> mip) || 1
+      const mipWidth = Math.max(1, minimap.width >> mip)
+      const mipHeight = Math.max(1, minimap.height >> mip)
       gl.viewport(0, 0, mipWidth, mipHeight)
       gl.uniform2f(mipBlurCanvasSizeLocation, mipWidth, mipHeight)
       gl.uniform1i(mipBlurLevelLocation, mip - 1)

@@ -232,13 +232,19 @@ function initData() {
 }
 initData()
 
-function springForEach(data: RowData[], f: (s: Spring) => void) {
+function springForEach(data: RowData[], f: (s: Spring) => boolean | void): boolean {
+  let any = false
   for (let i = 0; i < data.length; i++) {
-    f(data[i]!.headerX); f(data[i]!.headerY)
+    if (f(data[i]!.headerX) === true) any = true
+    if (f(data[i]!.headerY) === true) any = true
     for (let j = 0; j < data[i]!.nodes.length; j++) {
-      f(data[i]!.nodes[j]!.sizeY); f(data[i]!.nodes[j]!.x); f(data[i]!.nodes[j]!.y); f(data[i]!.nodes[j]!.rotation)
+      if (f(data[i]!.nodes[j]!.sizeY) === true) any = true
+      if (f(data[i]!.nodes[j]!.x) === true) any = true
+      if (f(data[i]!.nodes[j]!.y) === true) any = true
+      if (f(data[i]!.nodes[j]!.rotation) === true) any = true
     }
   }
+  return any
 }
 
 function prevFocus(data: RowData[], current: ViewLightbox): ViewLightbox | null {
@@ -405,55 +411,59 @@ function render(now: number) {
   }
 
   // view transitions from input
-  if (newView.type === 'regular') {
-    if (processedInput.state === 'mouseClick' || processedInput.state === 'touchend') {
-      if (processedInput.target === input) { /* noop */ }
-      else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY))
-        newView = { type: 'collapsed', savedScrollTop: currentScrollTop }
-      else {
-        const h = hitTestRegular(data, processedInput.x, processedInput.y, containerX, containerY, currentScrollTop)
-        if (h != null) newView = h
+  switch (newView.type) {
+    case 'regular':
+      if (processedInput.state === 'mouseClick' || processedInput.state === 'touchend') {
+        if (processedInput.target === input) { /* noop */ }
+        else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY))
+          newView = { type: 'collapsed', savedScrollTop: currentScrollTop }
+        else {
+          const h = hitTestRegular(data, processedInput.x, processedInput.y, containerX, containerY, currentScrollTop)
+          if (h != null) newView = h
+        }
       }
-    }
-  } else if (newView.type === 'collapsed') {
-    if (processedInput.state === 'mouseClick' || processedInput.state === 'touchend') {
-      if (processedInput.target === input) { /* noop */ }
-      else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
-        newAdjustedScrollTop = newView.savedScrollTop
-        newView = { type: 'regular' }
-      } else {
-        const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
-        const h = hitTestCollapsed(data, processedInput.x, processedInput.y, containerX, containerY, ss)
-        if (h != null) newView = h
+      break
+    case 'collapsed':
+      if (processedInput.state === 'mouseClick' || processedInput.state === 'touchend') {
+        if (processedInput.target === input) { /* noop */ }
+        else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
+          newAdjustedScrollTop = newView.savedScrollTop
+          newView = { type: 'regular' }
+        } else {
+          const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
+          const h = hitTestCollapsed(data, processedInput.x, processedInput.y, containerX, containerY, ss)
+          if (h != null) newView = h
+        }
       }
-    }
-  } else if (newView.type === 'lightbox') { // oxlint-disable-line typescript/no-unnecessary-condition
-    if (processedInput.state === 'mouseClick') {
-      if (processedInput.target === input) { /* noop */ }
-      else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
-        const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
-        newView = { type: 'collapsed', savedScrollTop: ss }
-      } else {
-        const h = hitTestLightbox(data, newView, processedInput.x, containerX)
-        newView = h ?? { type: 'regular' }
-      }
-    } else if (processedInput.state === 'touchend') {
-      if (processedInput.target === input) { /* noop */ }
-      else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
-        const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
-        newView = { type: 'collapsed', savedScrollTop: ss }
-      } else {
-        const td = touchDown
-        if (td != null) {
-          if (td.scrollLock === 'x') {
-            if (processedInput.deltaX > 50) { const pf = prevFocus(data, newView); if (pf != null) newView = pf }
-            else if (processedInput.deltaX < -50) { const nf = nextFocus(data, newView); if (nf != null) newView = nf }
-          } else if (td.scrollLock === 'y') {
-            if (Math.abs(processedInput.deltaY) > 50) newView = { type: 'regular' }
+      break
+    case 'lightbox':
+      if (processedInput.state === 'mouseClick') {
+        if (processedInput.target === input) { /* noop */ }
+        else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
+          const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
+          newView = { type: 'collapsed', savedScrollTop: ss }
+        } else {
+          const h = hitTestLightbox(data, newView, processedInput.x, containerX)
+          newView = h ?? { type: 'regular' }
+        }
+      } else if (processedInput.state === 'touchend') {
+        if (processedInput.target === input) { /* noop */ }
+        else if (hitTestChevron(processedInput.x, processedInput.y, composerX, containerY, containerSizeY_, composerSizeY)) {
+          const ss = view.type === 'lightbox' ? view.savedScrollTop : currentScrollTop
+          newView = { type: 'collapsed', savedScrollTop: ss }
+        } else {
+          const td = touchDown
+          if (td != null) {
+            if (td.scrollLock === 'x') {
+              if (processedInput.deltaX > 50) { const pf = prevFocus(data, newView); if (pf != null) newView = pf }
+              else if (processedInput.deltaX < -50) { const nf = nextFocus(data, newView); if (nf != null) newView = nf }
+            } else if (td.scrollLock === 'y') {
+              if (Math.abs(processedInput.deltaY) > 50) newView = { type: 'regular' }
+            }
           }
         }
       }
-    }
+      break
   }
 
   inputShouldBlur = inputShouldBlur || (prevInnerSizeY != null && innerSizeY > prevInnerSizeY)
@@ -474,160 +484,167 @@ function render(now: number) {
   const hoverDelta = 4
   let newAnchorRow = anchorRow
 
-  if (newView.type === 'regular') {
-    const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
-    const hit = hoverInput != null ? hitTestRegular(data, hoverInput.x, hoverInput.y, containerX, containerY, newAdjustedScrollTop) : null
-    for (let i = 0; i < data.length; i++) {
-      const d = data[i]!, rowTop = rowsTop[i]!, sizeY = regularImagesSizeY[i]!, sizeX = sizeY * d.ar
-      const cf = colsF(containerSizeY_, newContainerSizeX, d.ar, d.nodes.length)
-      d.headerX.dest = 0; d.headerY.dest = rowTop
-      for (let j = 0; j < d.nodes.length; j++) {
-        const nd = d.nodes[j]!
-        let x: number, y: number
-        if (cf.cols === 1) { x = regularImagesGap; y = rowTop + d.headerSizeY + headerGapBottom + (sizeY + regularImagesGap) * j }
-        else if (cf.cols === 2) { x = regularImagesGap + (sizeX + regularImagesGap) * (j % 2); y = rowTop + d.headerSizeY + headerGapBottom + (sizeY + regularImagesGap) * Math.floor(j / 2) }
-        else { x = regularImagesGap + (sizeX + regularImagesGap) * j; y = rowTop + d.headerSizeY + headerGapBottom }
-        nd.x.dest = x; nd.y.dest = y
-        if (view.type === 'lightbox' && view.row === i && processedInput.state === 'touchend') { nd.x.v = processedInput.deltaVX * 10; nd.y.v = processedInput.deltaVY * 10 }
-        nd.rotation.dest = 0
-        if (hit != null && hoverInput != null && hit.row === i && hit.count === j) {
-          const as = sizeY * 1.02; nd.sizeY.dest = as
-          nd.x.dest += remap(hoverInput.x - containerX, x, x + sizeX, -hoverDelta, hoverDelta) - center(sizeX, as * d.ar)
-          nd.y.dest += remap(hoverInput.y - containerY + newAdjustedScrollTop, y, y + sizeY, -hoverDelta, hoverDelta) - center(sizeY, as)
-        } else { nd.sizeY.dest = sizeY }
-      }
-    }
-    if (view.type === 'lightbox') {
-      const focusedJobID = data[view.row]!.job.id
-      newAnchorRow = data.findIndex(function(d: RowData) { return d.job.id === focusedJobID })
-      if (newAnchorRow === -1) newAnchorRow = Math.min(data.length - 1, view.row + 1)
-      const nn = data[newAnchorRow]!.nodes[view.count]!
-      const top = rowsTop[newAnchorRow]!, bottom = nn.y.dest + nn.sizeY.dest
-      if (top < newAdjustedScrollTop || bottom > containerSizeY_ + newAdjustedScrollTop) newAdjustedScrollTop = top
-      else newAdjustedScrollTop = view.savedScrollTop
-    } else if (newContainerSizeX !== containerSizeX) {
-      if (newAnchorRow != null) newAdjustedScrollTop = rowsTop[newAnchorRow + 1]! - containerSizeY_
-    } else if (newAdjustedScrollTop !== prevScrollTop) {
-      for (let i = 0; i < rowsTop.length - 1; i++) {
-        if (lessEqual(rowsTop[i]!, containerSizeY_ + newAdjustedScrollTop, rowsTop[i + 1]! + 20)) { newAnchorRow = i; break }
-      }
-    } else if (newAnchorRow != null && anchorRow == null) {
-      newAdjustedScrollTop = rowsTop[newAnchorRow + 1]! - containerSizeY_
-    }
-    if (hit != null) cursor = 'zoom-in'
-    if (view.type === 'lightbox') newAdjustedScrollTop = clamp(0, newAdjustedScrollTop, Math.max(0, rowsTop[rowsTop.length - 1]! - containerSizeY_) + 1)
-    const scrollDelta = newAdjustedScrollTop - currentScrollTop
-    if (firstRender) {
-      // depoison NaN-initialized springs
-      springForEach(data, springGoToEnd)
-    } else {
+  switch (newView.type) {
+    case 'regular': {
+      const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
+      const hit = hoverInput != null ? hitTestRegular(data, hoverInput.x, hoverInput.y, containerX, containerY, newAdjustedScrollTop) : null
       for (let i = 0; i < data.length; i++) {
-        data[i]!.headerY.pos += scrollDelta
-        for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta
-      }
-    }
-  } else if (newView.type === 'lightbox') {
-    const focusedD = data[newView.row]!
-    const lightboxGapTop = focusedD.headerSizeY + lightboxImageGapY
-    const focusedImageMaxSizeX = newContainerSizeX - lightboxImagesGapX * 2 - lightboxHitAreaSizeX * 2
-    const focusedImageMaxSizeY = containerSizeY_ - lightboxGapTop - lightboxImageGapY
-    const focusedImageSizeX = fit(focusedD.ar, focusedImageMaxSizeX, focusedImageMaxSizeY)
-    const nonFocusedImageMaxSizeX = newContainerSizeX * 0.85
-    const nonFocusedImageMaxSizeY = containerSizeY_ * 0.85
-
-    const currentLefts: number[] = [0]
-    for (let i = 0; i < data.length; i++) {
-      const d = data[i]!, nfsx = fit(d.ar, nonFocusedImageMaxSizeX, nonFocusedImageMaxSizeY)
-      for (let j = 0; j < d.nodes.length; j++) {
-        const isx = (i === newView.row && j === newView.count) ? focusedImageSizeX : nfsx
-        currentLefts.push(currentLefts[currentLefts.length - 1]! + isx + lightboxImagesGapX)
-      }
-      currentLefts[currentLefts.length - 1] = currentLefts[currentLefts.length - 1]! + 160
-    }
-    let focusedIdx = 0
-    for (let i = 0; i < data.length; i++) { for (let j = 0; j < data[i]!.nodes.length; j++) { if (newView.row === i && newView.count === j) break; focusedIdx++ } if (newView.row === i) break }
-    const offset = currentLefts[focusedIdx]! - center(focusedImageSizeX, newContainerSizeX)
-
-    const edgeRubberV = (inputs.key === 'ArrowLeft' && view.type === 'lightbox' && prevFocus(data, view) == null) ? 2000
-      : (inputs.key === 'ArrowRight' && view.type === 'lightbox' && nextFocus(data, view) == null) ? -2000 : 0
-    const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
-    const hit = hoverInput != null ? hitTestLightbox(data, newView, hoverInput.x, containerX) : null
-    let deltaX = 0, deltaY = 0
-    if (processedInput.state === 'touchdrag' && newTouchDown != null) {
-      deltaX = processedInput.deltaX; deltaY = (newTouchDown.scrollLock === 'x') ? 0 : processedInput.deltaY
-    }
-
-    let cli = 0
-    for (let i = 0; i < data.length; i++) {
-      const d = data[i]!, nfsx = fit(d.ar, nonFocusedImageMaxSizeX, nonFocusedImageMaxSizeY), idx = cli
-      d.headerX.dest = (i === newView.row) ? 0 : currentLefts[cli]! - offset
-      for (let j = 0; j < d.nodes.length; j++) {
-        const nd = d.nodes[j]!, isFocused = (i === newView.row && j === newView.count)
-        const sx = isFocused ? focusedImageSizeX : nfsx, sy = sx / d.ar
-        const x = currentLefts[cli]! - offset + deltaX
-        const y = lightboxGapTop + center(sy, containerSizeY_ - lightboxGapTop - lightboxImageGapY) + newAdjustedScrollTop + deltaY
-        nd.x.dest = x; nd.x.v += edgeRubberV / (isFocused ? 1 : 4); nd.y.dest = y; nd.rotation.dest = 0
-        if (hit != null && hoverInput != null && hit.row === i && hit.count === j) {
-          const as = sy * 1.005; nd.sizeY.dest = as
-          nd.x.dest += remap(hoverInput.x - containerX, x, x + sx, -hoverDelta, hoverDelta) - center(sx, as * d.ar)
-          nd.y.dest += remap(hoverInput.y - containerY + newAdjustedScrollTop, y, y + sy, -hoverDelta, hoverDelta) - center(sy, as)
-        } else { nd.sizeY.dest = sy }
-        if (processedInput.state === 'touchstart') { nd.x.dest = nd.x.pos; nd.y.dest = nd.y.pos }
-        else if (processedInput.state === 'touchend') {
-          const td2 = touchDown
-          if (td2 != null) { nd.x.v = processedInput.deltaVX; if (td2.scrollLock !== 'x') nd.y.v = processedInput.deltaVY }
+        const d = data[i]!, rowTop = rowsTop[i]!, sizeY = regularImagesSizeY[i]!, sizeX = sizeY * d.ar
+        const cf = colsF(containerSizeY_, newContainerSizeX, d.ar, d.nodes.length)
+        d.headerX.dest = 0; d.headerY.dest = rowTop
+        for (let j = 0; j < d.nodes.length; j++) {
+          const nd = d.nodes[j]!
+          let x: number, y: number
+          if (cf.cols === 1) { x = regularImagesGap; y = rowTop + d.headerSizeY + headerGapBottom + (sizeY + regularImagesGap) * j }
+          else if (cf.cols === 2) { x = regularImagesGap + (sizeX + regularImagesGap) * (j % 2); y = rowTop + d.headerSizeY + headerGapBottom + (sizeY + regularImagesGap) * Math.floor(j / 2) }
+          else { x = regularImagesGap + (sizeX + regularImagesGap) * j; y = rowTop + d.headerSizeY + headerGapBottom }
+          nd.x.dest = x; nd.y.dest = y
+          if (view.type === 'lightbox' && view.row === i && processedInput.state === 'touchend') { nd.x.v = processedInput.deltaVX * 10; nd.y.v = processedInput.deltaVY * 10 }
+          nd.rotation.dest = 0
+          if (hit != null && hoverInput != null && hit.row === i && hit.count === j) {
+            const as = sizeY * 1.02; nd.sizeY.dest = as
+            nd.x.dest += remap(hoverInput.x - containerX, x, x + sizeX, -hoverDelta, hoverDelta) - center(sizeX, as * d.ar)
+            nd.y.dest += remap(hoverInput.y - containerY + newAdjustedScrollTop, y, y + sizeY, -hoverDelta, hoverDelta) - center(sizeY, as)
+          } else { nd.sizeY.dest = sizeY }
         }
-        cli++
       }
-      if (i === newView.row) {
-        d.headerX.dest = 0
-        d.headerY.dest = Math.min(0, d.nodes[0]!.y.pos - newAdjustedScrollTop - d.headerSizeY - 12) + newAdjustedScrollTop
-        if (processedInput.state === 'touchstart' || processedInput.state === 'touchdrag')
-          d.headerY.pos = Math.min(d.headerY.pos, d.nodes[0]!.y.pos - d.headerSizeY - 12)
+      if (view.type === 'lightbox') {
+        const focusedJobID = data[view.row]!.job.id
+        newAnchorRow = data.findIndex(function(d: RowData) { return d.job.id === focusedJobID })
+        if (newAnchorRow === -1) newAnchorRow = Math.min(data.length - 1, view.row + 1)
+        const nn = data[newAnchorRow]!.nodes[view.count]!
+        const top = rowsTop[newAnchorRow]!, bottom = nn.y.dest + nn.sizeY.dest
+        if (top < newAdjustedScrollTop || bottom > containerSizeY_ + newAdjustedScrollTop) newAdjustedScrollTop = top
+        else newAdjustedScrollTop = view.savedScrollTop
+      } else if (newContainerSizeX !== containerSizeX) {
+        if (newAnchorRow != null) newAdjustedScrollTop = rowsTop[newAnchorRow + 1]! - containerSizeY_
+      } else if (newAdjustedScrollTop !== prevScrollTop) {
+        for (let i = 0; i < rowsTop.length - 1; i++) {
+          if (lessEqual(rowsTop[i]!, containerSizeY_ + newAdjustedScrollTop, rowsTop[i + 1]! + 20)) { newAnchorRow = i; break }
+        }
+      } else if (newAnchorRow != null && anchorRow == null) {
+        newAdjustedScrollTop = rowsTop[newAnchorRow + 1]! - containerSizeY_
+      }
+      if (hit != null) cursor = 'zoom-in'
+      if (view.type === 'lightbox') newAdjustedScrollTop = clamp(0, newAdjustedScrollTop, Math.max(0, rowsTop[rowsTop.length - 1]! - containerSizeY_) + 1)
+      const scrollDelta = newAdjustedScrollTop - currentScrollTop
+      if (firstRender) {
+        // depoison NaN-initialized springs
+        springForEach(data, springGoToEnd)
       } else {
-        d.headerX.dest = currentLefts[idx]! - offset; d.headerY.dest = newAdjustedScrollTop
+        for (let i = 0; i < data.length; i++) {
+          data[i]!.headerY.pos += scrollDelta
+          for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta
+        }
       }
+      break
     }
-    cursor = hit == null ? 'zoom-out' : 'zoom-in'
-    const scrollDelta = newAdjustedScrollTop - currentScrollTop
-    for (let i = 0; i < data.length; i++) { for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta; data[i]!.headerY.pos += scrollDelta }
-  } else if (newView.type === 'collapsed') { // oxlint-disable-line typescript/no-unnecessary-condition
-    const imageMaxSize = 44
-    let left = composerGapX + chevronGapLeft
-    const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
-    const hit = hoverInput != null ? hitTestCollapsed(data, hoverInput.x, hoverInput.y, containerX, containerY, newAdjustedScrollTop) : null
-    for (let i = 0; i < data.length; i++) {
-      const d = data[i]!, show = i >= data.length - 3
-      const sx = fit(d.ar, d.ar === 1 ? imageMaxSize * 0.8 : imageMaxSize, imageMaxSize), sy = sx / d.ar
-      const x = left + center(sx, imageMaxSize), y = containerSizeY_ - imageMaxSize - 16 + center(sy, imageMaxSize)
-      d.headerX.dest = 0; d.headerY.dest = y - d.headerSizeY
-      for (let j = 0; j < d.nodes.length; j++) {
-        const nd = d.nodes[j]!; nd.y.dest = y; nd.sizeY.dest = sy
-        if (show) {
-          nd.rotation.dest = remap(j, 0, d.nodes.length - 1, -30, 30); nd.x.dest = x
-          if (hit != null && hoverInput != null && hit.row === i) {
-            const as = sy * 1.02; nd.sizeY.dest = as
+    case 'lightbox': {
+      const focusedD = data[newView.row]!
+      const lightboxGapTop = focusedD.headerSizeY + lightboxImageGapY
+      const focusedImageMaxSizeX = newContainerSizeX - lightboxImagesGapX * 2 - lightboxHitAreaSizeX * 2
+      const focusedImageMaxSizeY = containerSizeY_ - lightboxGapTop - lightboxImageGapY
+      const focusedImageSizeX = fit(focusedD.ar, focusedImageMaxSizeX, focusedImageMaxSizeY)
+      const nonFocusedImageMaxSizeX = newContainerSizeX * 0.85
+      const nonFocusedImageMaxSizeY = containerSizeY_ * 0.85
+
+      const currentLefts: number[] = [0]
+      for (let i = 0; i < data.length; i++) {
+        const d = data[i]!, nfsx = fit(d.ar, nonFocusedImageMaxSizeX, nonFocusedImageMaxSizeY)
+        for (let j = 0; j < d.nodes.length; j++) {
+          const isx = (i === newView.row && j === newView.count) ? focusedImageSizeX : nfsx
+          currentLefts.push(currentLefts[currentLefts.length - 1]! + isx + lightboxImagesGapX)
+        }
+        currentLefts[currentLefts.length - 1] = currentLefts[currentLefts.length - 1]! + 160
+      }
+      let focusedIdx = 0
+      for (let i = 0; i < data.length; i++) { for (let j = 0; j < data[i]!.nodes.length; j++) { if (newView.row === i && newView.count === j) break; focusedIdx++ } if (newView.row === i) break }
+      const offset = currentLefts[focusedIdx]! - center(focusedImageSizeX, newContainerSizeX)
+
+      const edgeRubberV = (inputs.key === 'ArrowLeft' && view.type === 'lightbox' && prevFocus(data, view) == null) ? 2000
+        : (inputs.key === 'ArrowRight' && view.type === 'lightbox' && nextFocus(data, view) == null) ? -2000 : 0
+      const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
+      const hit = hoverInput != null ? hitTestLightbox(data, newView, hoverInput.x, containerX) : null
+      let deltaX = 0, deltaY = 0
+      if (processedInput.state === 'touchdrag' && newTouchDown != null) {
+        deltaX = processedInput.deltaX; deltaY = (newTouchDown.scrollLock === 'x') ? 0 : processedInput.deltaY
+      }
+
+      let cli = 0
+      for (let i = 0; i < data.length; i++) {
+        const d = data[i]!, nfsx = fit(d.ar, nonFocusedImageMaxSizeX, nonFocusedImageMaxSizeY), idx = cli
+        d.headerX.dest = (i === newView.row) ? 0 : currentLefts[cli]! - offset
+        for (let j = 0; j < d.nodes.length; j++) {
+          const nd = d.nodes[j]!, isFocused = (i === newView.row && j === newView.count)
+          const sx = isFocused ? focusedImageSizeX : nfsx, sy = sx / d.ar
+          const x = currentLefts[cli]! - offset + deltaX
+          const y = lightboxGapTop + center(sy, containerSizeY_ - lightboxGapTop - lightboxImageGapY) + newAdjustedScrollTop + deltaY
+          nd.x.dest = x; nd.x.v += edgeRubberV / (isFocused ? 1 : 4); nd.y.dest = y; nd.rotation.dest = 0
+          if (hit != null && hoverInput != null && hit.row === i && hit.count === j) {
+            const as = sy * 1.005; nd.sizeY.dest = as
             nd.x.dest += remap(hoverInput.x - containerX, x, x + sx, -hoverDelta, hoverDelta) - center(sx, as * d.ar)
             nd.y.dest += remap(hoverInput.y - containerY + newAdjustedScrollTop, y, y + sy, -hoverDelta, hoverDelta) - center(sy, as)
+          } else { nd.sizeY.dest = sy }
+          if (processedInput.state === 'touchstart') { nd.x.dest = nd.x.pos; nd.y.dest = nd.y.pos }
+          else if (processedInput.state === 'touchend') {
+            const td2 = touchDown
+            if (td2 != null) { nd.x.v = processedInput.deltaVX; if (td2.scrollLock !== 'x') nd.y.v = processedInput.deltaVY }
           }
-        } else { nd.x.dest = -newContainerSizeX * 2; nd.rotation.dest = 0 }
+          cli++
+        }
+        if (i === newView.row) {
+          d.headerX.dest = 0
+          d.headerY.dest = Math.min(0, d.nodes[0]!.y.pos - newAdjustedScrollTop - d.headerSizeY - 12) + newAdjustedScrollTop
+          if (processedInput.state === 'touchstart' || processedInput.state === 'touchdrag')
+            d.headerY.pos = Math.min(d.headerY.pos, d.nodes[0]!.y.pos - d.headerSizeY - 12)
+        } else {
+          d.headerX.dest = currentLefts[idx]! - offset; d.headerY.dest = newAdjustedScrollTop
+        }
       }
-      if (show) left += imageMaxSize + 12
+      cursor = hit == null ? 'zoom-out' : 'zoom-in'
+      const scrollDelta = newAdjustedScrollTop - currentScrollTop
+      for (let i = 0; i < data.length; i++) { for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta; data[i]!.headerY.pos += scrollDelta }
+      break
     }
-    if (hit != null) cursor = 'zoom-in'
-    newAdjustedScrollTop = 0
-    const scrollDelta = newAdjustedScrollTop - currentScrollTop
-    for (let i = 0; i < data.length; i++) { data[i]!.headerY.pos += scrollDelta; for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta }
+    case 'collapsed': {
+      const imageMaxSize = 44
+      let left = composerGapX + chevronGapLeft
+      const hoverInput = processedInput.state === 'mouseDownOrHovering' ? processedInput : null
+      const hit = hoverInput != null ? hitTestCollapsed(data, hoverInput.x, hoverInput.y, containerX, containerY, newAdjustedScrollTop) : null
+      for (let i = 0; i < data.length; i++) {
+        const d = data[i]!, show = i >= data.length - 3
+        const sx = fit(d.ar, d.ar === 1 ? imageMaxSize * 0.8 : imageMaxSize, imageMaxSize), sy = sx / d.ar
+        const x = left + center(sx, imageMaxSize), y = containerSizeY_ - imageMaxSize - 16 + center(sy, imageMaxSize)
+        d.headerX.dest = 0; d.headerY.dest = y - d.headerSizeY
+        for (let j = 0; j < d.nodes.length; j++) {
+          const nd = d.nodes[j]!; nd.y.dest = y; nd.sizeY.dest = sy
+          if (show) {
+            nd.rotation.dest = remap(j, 0, d.nodes.length - 1, -30, 30); nd.x.dest = x
+            if (hit != null && hoverInput != null && hit.row === i) {
+              const as = sy * 1.02; nd.sizeY.dest = as
+              nd.x.dest += remap(hoverInput.x - containerX, x, x + sx, -hoverDelta, hoverDelta) - center(sx, as * d.ar)
+              nd.y.dest += remap(hoverInput.y - containerY + newAdjustedScrollTop, y, y + sy, -hoverDelta, hoverDelta) - center(sy, as)
+            }
+          } else { nd.x.dest = -newContainerSizeX * 2; nd.rotation.dest = 0 }
+        }
+        if (show) left += imageMaxSize + 12
+      }
+      if (hit != null) cursor = 'zoom-in'
+      newAdjustedScrollTop = 0
+      const scrollDelta = newAdjustedScrollTop - currentScrollTop
+      for (let i = 0; i < data.length; i++) { data[i]!.headerY.pos += scrollDelta; for (let j = 0; j < data[i]!.nodes.length; j++) data[i]!.nodes[j]!.y.pos += scrollDelta }
+      break
+    }
   }
 
   // === animation step
   const newAnimatedUntilTime = animatedUntilTime ?? now
   const steps = Math.min(300, Math.floor((now - newAnimatedUntilTime) / msPerStep))
   const _newAnimatedUntilTime = newAnimatedUntilTime + steps * msPerStep
-  let stillAnimating = false
-  springForEach(data, function(s: Spring) {
-    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s)
-    else { stillAnimating = true; for (let i = 0; i < steps; i++) springStep(s) }
+  const stillAnimating = springForEach(data, s => {
+    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) { springGoToEnd(s); return false }
+    for (let i = 0; i < steps; i++) springStep(s)
+    return true
   })
 
   // === DOM writes
@@ -657,9 +674,18 @@ function render(now: number) {
       if (overlapInclusive(nd.x.pos, nd.y.pos - newAdjustedScrollTop, sx, nd.sizeY.pos, occX, occY, occSX, occSY)) {
         node.style.width = sx + 'px'; node.style.height = nd.sizeY.pos + 'px'
         node.style.transform = 'translate3d(' + nd.x.pos + 'px,' + nd.y.pos + 'px,0) rotate(' + nd.rotation.pos + 'deg)'
-        if (newView.type === 'regular') { node.style.zIndex = '' + (i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'none' }
-        else if (newView.type === 'lightbox') { node.style.zIndex = '' + (newView.row === i ? data.length * 5 + (3 - newView.count + j) % 4 : i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'block'; if (!stillAnimating) { const src = jobImageUrl(d.job, j); if (img.src !== src) img.src = src } } // oxlint-disable-line typescript/no-unnecessary-condition
-        else { node.style.zIndex = '' + (i * 5 + d.nodes.length - j); node.style.boxShadow = imageBoxShadowAsBorder + ',' + imageBoxShadowCollapsed }
+        switch (newView.type) {
+          case 'regular':
+            node.style.zIndex = '' + (i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'none'
+            break
+          case 'lightbox':
+            node.style.zIndex = '' + (newView.row === i ? data.length * 5 + (3 - newView.count + j) % 4 : i * 5 + j); node.style.boxShadow = imageBoxShadowAsBorder; img.style.display = 'block'
+            if (!stillAnimating) { const src = jobImageUrl(d.job, j); if (img.src !== src) img.src = src }
+            break
+          case 'collapsed':
+            node.style.zIndex = '' + (i * 5 + d.nodes.length - j); node.style.boxShadow = imageBoxShadowAsBorder + ',' + imageBoxShadowCollapsed
+            break
+        }
         if (node.parentNode == null) container.appendChild(node)
       } else if (node.parentNode != null) container.removeChild(node)
     }
@@ -675,7 +701,7 @@ function render(now: number) {
   if (inputToAddToPrevInputs != null) prevInputs.push(inputToAddToPrevInputs)
   if (prevInputs.length > 20) prevInputs.shift()
   touchDown = newTouchDown
-  animatedUntilTime = stillAnimating ? _newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
+  animatedUntilTime = stillAnimating ? _newAnimatedUntilTime : null
   anchorRow = newAnchorRow; containerSizeX = newContainerSizeX; prevScrollTop = newAdjustedScrollTop
   view = newView; prevInnerSizeY = innerSizeY; firstRender = false
   return stillAnimating

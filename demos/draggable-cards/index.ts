@@ -44,6 +44,14 @@ function springGoToEnd(config: SpringConfig) {
   config.pos = config.dest
   config.v = 0
 }
+function stepSpring(config: SpringConfig, steps: number): boolean {
+  for (let i = 0; i < steps; i++) springStep(config)
+  if (Math.abs(config.v) < 0.01 && Math.abs(config.dest - config.pos) < 0.01) {
+    springGoToEnd(config) // close enough, done
+    return false
+  }
+  return true
+}
 
 // === generic helpers
 function hash(n: number) {
@@ -55,6 +63,7 @@ function hash(n: number) {
 // === state
 type RowData = {
   id: string
+  node: HTMLDivElement
   sizeY: number
   x: SpringConfig
   y: SpringConfig
@@ -86,24 +95,6 @@ type State = {
   data: RowData[]
 }
 
-// cache lifetime: same as data
-const domCache: HTMLDivElement[] = []
-for (let i = 0; i < 5; i++) {
-  const node = document.createElement("div")
-  const sizeY = 30 + hash(i * 2) * 150 // [30, 180)
-  const rand = hash(i * 2 + 1) * 40 + 40 // Range: [40, 80]
-  // static properties: set once at creation
-  node.className = "row"
-  node.textContent = "Drag Me " + i
-  node.style.width = `${rowSizeX}px`
-  node.style.height = `${sizeY}px`
-  node.style.outline = `1px solid hsl(205, 100%, ${rand}%)` // blue hue
-  node.style.backgroundColor = `hsl(205, 100%, ${rand + 10}%)` // lighter blue hue
-  domCache.push(node)
-  document.body.appendChild(node)
-}
-
-
 const st: State = {
   animatedUntilTime: null,
   dragged: null,
@@ -116,19 +107,25 @@ const st: State = {
 {
   const windowSizeX = document.documentElement.clientWidth // excludes scroll bar & invariant under safari pinch zoom
   for (let i = 0; i < 5; i++) {
+    const node = document.createElement("div")
     const sizeY = 30 + hash(i * 2) * 150 // [30, 180)
+    const rand = hash(i * 2 + 1) * 40 + 40 // Range: [40, 80]
+    // static properties: set once at creation
+    node.className = "row"
+    node.textContent = "Drag Me " + i
+    node.style.width = `${rowSizeX}px`
+    node.style.height = `${sizeY}px`
+    node.style.outline = `1px solid hsl(205, 100%, ${rand}%)` // blue hue
+    node.style.backgroundColor = `hsl(205, 100%, ${rand + 10}%)` // lighter blue hue
+    document.body.appendChild(node)
     st.data.push({
       id: i + '', // gonna drag rows around so we can't refer to a row by index. Assign a stable id
+      node,
       sizeY,
       x: spring(center(rowSizeX, windowSizeX)),
       y: spring(0),
       scale: spring(1),
     })
-  }
-}
-function springForEach(f: (s: SpringConfig) => void) {
-  for (const d of st.data) {
-    f(d.x); f(d.y); f(d.scale) // no different than [a, b, c].forEach(f)
   }
 }
 
@@ -243,15 +240,16 @@ function render(now: number) {
   const steps = Math.min(300, Math.floor((now - newAnimatedUntilTime) / msPerAnimationStep)) // run x spring steps. Decouple physics simulation from framerate!
   newAnimatedUntilTime += steps * msPerAnimationStep
   let stillAnimating = false
-  springForEach(s => {
-    for (let i = 0; i < steps; i++) springStep(s)
-    if (Math.abs(s.v) < 0.01 && Math.abs(s.dest - s.pos) < 0.01) springGoToEnd(s) // close enough, done
-    else stillAnimating = true
-  })
+  for (let i = 0; i < st.data.length; i++) {
+    const d = st.data[i]!
+    stillAnimating = stepSpring(d.x, steps) || stillAnimating
+    stillAnimating = stepSpring(d.y, steps) || stillAnimating
+    stillAnimating = stepSpring(d.scale, steps) || stillAnimating
+  }
 
   // === step 5: render. Batch DOM writes (dynamic properties only)
   for (let i = 0; i < st.data.length; i++) {
-    const d = st.data[i]!, style = domCache[Number(d.id)]!.style
+    const d = st.data[i]!, style = d.node.style
     style.transform = `translate3d(${d.x.pos}px,${d.y.pos}px,0) scale(${d.scale.pos})`
     style.zIndex =
       newDragged != null && d.id === newDragged.id ? String(st.data.length + 2)
@@ -271,7 +269,7 @@ function render(now: number) {
   if (st.pointerState === 'firstDown') st.pointerState = 'down'
   if (st.dragged != null && newDragged == null) st.lastDragged = st.dragged
   st.dragged = newDragged
-  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null // oxlint-disable-line typescript/no-unnecessary-condition
+  st.animatedUntilTime = stillAnimating ? newAnimatedUntilTime : null
   if (st.pointerState === 'up') st.pointer = [{x: 0, y: 0, time: 0}]
   if (st.pointer.length > 20) st.pointer.shift() // keep last ~20
   st.events.mouseup = st.events.touchend = st.events.touchcancel = st.events.mousemove = st.events.touchmove = st.events.pointerdown = null
