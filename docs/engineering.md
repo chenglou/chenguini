@@ -68,7 +68,7 @@ Keep logic inline on first use. Extract a helper only when multiple real uses sh
 
 Helpers should adapt to the app's data and control flow, not reshape them (library, not mini-framework). Quick test: replacing/inlining the helper should touch only callsites or a thin adapter, not remodel app state or control flow (e.g. wrapping your array in its class or handing over lifecycle callbacks).
 
-Before adding an optimization branch or cache, run the unconditional worst-case path and measure tail latency against budget. Keep work uniform and branchless (like shaders/real-time systems) whenever fast enough. Do NOT hide bad perf behind nested `if`s or lazy imports.
+Before adding an optimization branch or cache, run the unconditional worst-case path and measure tail latency against budget. Keep work isochronous: uniform and branchless (like shaders/real-time systems) whenever fast enough. Do NOT hide bad perf behind nested `if`s or lazy imports.
 
 Reach for **optimization branches and caches last**: they speed average-case while worsening tail latency (e.g. 4ms → 1ms average, 10ms spike dropping frames). Add a fast path only when complexity is negligible or tail latency can't improve further and still misses UX thresholds.
 
