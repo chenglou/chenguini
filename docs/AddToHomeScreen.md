@@ -36,14 +36,17 @@ iOS doesn't support manifest icons for home screen usage. Use this instead:
 <link rel="apple-touch-icon" sizes="180x180" href="/path/to/your-apple-icon.png" />
 ```
 
-## Status Bar (Section Under Construction)
+## Status Bar
 
-`<meta name="theme-color" content="rgbColorHere">`. Works only in "standalone" display mode.
+To let an iOS Home Screen app draw behind the status bar, add `viewport-fit=cover` to the existing viewport tag and put this in `<head>`:
 
-### What doesn't work:
+```html
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+```
 
-`-webkit-fill-available`: TODO
-`viewport-fit=cover`: TODO maybe
+Keep buttons clear of the clock and status icons.
+
+If reopening the app doesn't show the new layout, remove it from the Home Screen and add it again from Safari. That's what worked in our test.
 
 ## Screen Sizing (Section Under Construction)
 
